@@ -86,6 +86,7 @@ class MonitoringScheduler:
                     return
                 self.next_due[identifier] = time.monotonic() + target.check_interval_seconds
                 stage = "checker"
+                self.metrics.started_tasks.inc()
                 with operation(self.telemetry.tracer, "monitoring.check") as span:
                     outcome = await self.checker.check(target)
                     span.set_attribute("check.status", outcome.status.value)

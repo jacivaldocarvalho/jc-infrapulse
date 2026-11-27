@@ -45,6 +45,11 @@ class Metrics:
             ("status",),
             registry=self.registry,
         )
+        self.started_tasks = Counter(
+            "infrapulse_check_tasks_started_total",
+            "Checks started after confirming an active service, before invoking the checker",
+            registry=self.registry,
+        )
         self.check_duration = Histogram(
             "infrapulse_check_duration_seconds",
             "Checker execution duration seconds",

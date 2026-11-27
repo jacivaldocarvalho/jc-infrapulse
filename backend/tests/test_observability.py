@@ -164,6 +164,7 @@ async def test_outcomes_and_persistence_are_distinct(status: CheckStatus) -> Non
     scheduler = MonitoringScheduler(config(), store, Checker(), metrics)
     await scheduler.tick()
     await asyncio.gather(*scheduler.tasks.values())
+    assert value(metrics, "infrapulse_check_tasks_started_total") == 1
     assert value(metrics, "infrapulse_checks_total", {"status": status.value}) == 1
     assert (
         value(metrics, "infrapulse_check_duration_seconds_sum", {"status": status.value}) == 0.125
@@ -190,6 +191,7 @@ async def test_persistence_failure_is_internal_and_not_down() -> None:
     scheduler = MonitoringScheduler(config(), store, checker, metrics)
     await scheduler.tick()
     await asyncio.gather(*scheduler.tasks.values())
+    assert value(metrics, "infrapulse_check_tasks_started_total") == 1
     assert value(metrics, "infrapulse_checks_total", {"status": "UP"}) == 1
     assert value(metrics, "infrapulse_check_results_persisted_total", {"status": "UP"}) == 0
     assert value(metrics, "infrapulse_last_up_check_timestamp_seconds") == 0
@@ -207,6 +209,7 @@ async def test_internal_checker_exception_does_not_create_outcome() -> None:
     scheduler = MonitoringScheduler(config(), MemoryStore(1), Checker(), metrics)
     await scheduler.tick()
     await asyncio.gather(*scheduler.tasks.values())
+    assert value(metrics, "infrapulse_check_tasks_started_total") == 1
     assert value(metrics, "infrapulse_scheduler_errors_total", {"stage": "checker"}) == 1
     assert (
         sum(
@@ -220,6 +223,23 @@ async def test_internal_checker_exception_does_not_create_outcome() -> None:
     assert value(metrics, "infrapulse_checks_in_flight") == 0
 
 
+async def test_service_deactivated_after_selection_is_not_started() -> None:
+    class Store(MemoryStore):
+        def due(self, limit: int, excluded: set[UUID]) -> list[CheckTarget]:
+            selected = super().due(limit, excluded)
+            self.active = False
+            return selected
+
+    metrics, store, checker = Metrics(), Store(1), BlockingChecker()
+    scheduler = MonitoringScheduler(config(), store, checker, metrics)
+    await scheduler.tick()
+    await asyncio.gather(*scheduler.tasks.values())
+    assert value(metrics, "infrapulse_check_tasks_started_total") == 0
+    assert value(metrics, "infrapulse_checks_total", {"status": "UP"}) == 0
+    assert value(metrics, "infrapulse_check_results_persisted_total", {"status": "UP"}) == 0
+    assert checker.calls == []
+
+
 async def test_selection_error_instrumented() -> None:
     class Store(MemoryStore):
         def due(self, limit: int, excluded: set[UUID]) -> list[CheckTarget]:
@@ -231,6 +251,7 @@ async def test_selection_error_instrumented() -> None:
         await scheduler.tick()
     assert value(metrics, "infrapulse_scheduler_errors_total", {"stage": "selection"}) == 1
     assert value(metrics, "infrapulse_scheduler_cycles_total", {"outcome": "error"}) == 1
+    assert value(metrics, "infrapulse_check_tasks_started_total") == 0
     assert value(metrics, "infrapulse_scheduler_last_healthy_cycle_timestamp_seconds") == 0
 
 
@@ -241,14 +262,19 @@ async def test_saturation_and_cancel_finally() -> None:
     )
     await scheduler.tick()
     await checker.started.wait()
+    assert value(metrics, "infrapulse_check_tasks_started_total") == 1
     assert value(metrics, "infrapulse_checks_in_flight") == 1
     await scheduler.tick()
+    assert value(metrics, "infrapulse_scheduler_cycles_total", {"outcome": "success"}) == 1
     assert value(metrics, "infrapulse_scheduler_cycles_total", {"outcome": "saturated"}) == 1
+    assert value(metrics, "infrapulse_scheduler_cycles_total", {"outcome": "error"}) == 0
+    assert value(metrics, "infrapulse_check_tasks_started_total") == 1
     task = next(iter(scheduler.tasks.values()))
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     assert value(metrics, "infrapulse_checks_in_flight") == 0
     assert value(metrics, "infrapulse_check_tasks_cancelled_total") == 1
+    assert value(metrics, "infrapulse_checks_total", {"status": "UP"}) == 0
 
 
 async def test_real_dns_timeout_metric() -> None:
@@ -508,6 +534,7 @@ async def test_deleted_service_outcome_is_discarded() -> None:
     scheduler = MonitoringScheduler(config(), Store(1), checker, metrics)
     await scheduler.tick()
     await asyncio.gather(*scheduler.tasks.values())
+    assert value(metrics, "infrapulse_check_tasks_started_total") == 1
     assert value(metrics, "infrapulse_checks_total", {"status": "UP"}) == 1
     assert value(metrics, "infrapulse_check_results_discarded_total") == 1
     assert value(metrics, "infrapulse_check_results_persisted_total", {"status": "UP"}) == 0

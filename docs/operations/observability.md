@@ -104,6 +104,7 @@ process commands, credentials, or destinations.
 |---|---|---|---|
 | http_server_requests_total | counter / requests | method, route, status_code | One observation per functional request |
 | http_server_request_duration_seconds | histogram / s | method, route, status_code | Monotonic time to ASGI completion/error |
+| infrapulse_check_tasks_started_total | counter / tasks | none | Active target reread and checker about to be called |
 | infrapulse_checks_total | counter / checks | status | Checker returned a result, before persistence |
 | infrapulse_check_duration_seconds | histogram / s | status | `response_time_ms / 1000`, includes DNS and failures |
 | infrapulse_checks_in_flight | gauge / tasks | none | Occupied capacity, including database and persistence |
@@ -125,6 +126,19 @@ TLS_ERROR, CONNECTION_ERROR, HTTP_ERROR. Prometheus adds `job` and `instance`
 labels; they do not identify the monitored service. Histograms generate `le`,
 `_bucket`, `_sum`, and `_count`; the client also generates `_created` timestamps
 for counters and histograms. There are no URL, IP, UUID, client, or textual-error labels.
+
+The worker counts a started task only after rereading an active target and
+immediately before invoking the checker. A selected service removed or
+deactivated before that reread is not counted. `infrapulse_checks_total` counts
+only returned outcomes, regardless of destination status; a checker exception
+is an internal `stage="checker"` error, not a destination `DOWN`. Confirmed
+commits increment `infrapulse_check_results_persisted_total`; deletion before
+commit increments the discard counter. Persistence exceptions increment the
+internal error counter without fabricating a result. Cancellation increments
+the existing task cancellation counter. These process-local counters reset on
+restart. Selection is capacity-limited and does not count all due opportunities,
+so none of these counters provides a reliable denominator for check timeliness,
+especially during worker downtime. See the [reliability contract](reliability-contract.md).
 
 The registries share a catalog; query worker metrics with
 `job="infrapulse-worker"` and RED with `job="infrapulse-api"`. Unlabeled series
