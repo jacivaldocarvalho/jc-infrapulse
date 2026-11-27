@@ -13,6 +13,10 @@ external notification integration.
 The API still has no scheduler. The worker remains limited to one instance.
 No migration was added. Per-service history remains in PostgreSQL through the
 Sprint 02–03 APIs; it is not reconstructed from Prometheus.
+The [operational reliability contract](reliability-contract.md) defines provisional
+API request objectives and keeps platform reliability separate from sampled
+monitored-destination results. Its seven-day evaluations are distinct from the
+short-window alerts described below.
 
 ## Local operation
 

@@ -22,6 +22,7 @@ Start with the [architecture overview](architecture.md) for the system boundarie
 | [ADR 0001: HTTP monitoring](adr/0001-http-monitoring.md) | Independent worker and controlled HTTP transport. |
 | [ADR 0002: Observability](adr/0002-observability-architecture.md) | Process-isolated metrics and tracing design. |
 | [ADR 0003: Dashboard](adr/0003-frontend-dashboard.md) | SPA design over existing REST contracts. |
+| [ADR 0004: Operational reliability](adr/0004-operational-reliability-contract.md) | Provisional local objectives and platform/destination boundary. |
 
 ## Operations
 
@@ -29,6 +30,7 @@ Start with the [architecture overview](architecture.md) for the system boundarie
 | --- | --- |
 | [HTTP monitoring](operations/monitoring.md) | Monitoring policy, network controls, and operations. |
 | [Observability](operations/observability.md) | Local telemetry stack, metrics, traces, and alerting. |
+| [Operational reliability contract](operations/reliability-contract.md) | Platform SLIs, provisional API SLOs, budgets, and missing-data rules. |
 | [Frontend dashboard](operations/frontend.md) | Frontend development, API contracts, and dashboard behavior. |
 
 ## Documentation naming conventions

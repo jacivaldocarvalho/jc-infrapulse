@@ -55,7 +55,7 @@ flowchart LR
     Grafana -->|queries| Tempo
 ```
 
-Traces are best effort. The default Alertmanager receiver is local, with no external notification integration. See [ADR 0002](adr/0002-observability-architecture.md) and the [operations guide](operations/observability.md).
+Traces are best effort. The default Alertmanager receiver is local, with no external notification integration. The [operational reliability contract](operations/reliability-contract.md) separates provisional platform objectives from sampled destination results; [ADR 0004](adr/0004-operational-reliability-contract.md) records that boundary. See also [ADR 0002](adr/0002-observability-architecture.md) and the [observability guide](operations/observability.md).
 
 ## DevSecOps CI and Software Supply Chain
 
