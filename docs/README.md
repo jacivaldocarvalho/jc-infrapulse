@@ -24,6 +24,7 @@ Start with the [architecture overview](architecture.md) for the system boundarie
 | [ADR 0003: Dashboard](adr/0003-frontend-dashboard.md) | SPA design over existing REST contracts. |
 | [ADR 0004: Operational reliability](adr/0004-operational-reliability-contract.md) | Provisional local objectives and platform/destination boundary. |
 | [ADR 0005: Durable check schedule](adr/0005-defer-durable-check-schedule.md) | Decision to defer a slot-based denominator and retain C1/C2 diagnostics. |
+| [ADR 0006: Functional API probe](adr/0006-diagnostic-functional-api-probe.md) | Independent diagnostic probe and its telemetry limits. |
 
 ## Operations
 

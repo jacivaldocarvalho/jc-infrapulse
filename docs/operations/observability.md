@@ -4,7 +4,10 @@
 
 The API and worker have separate Prometheus registries, internal listeners, and
 OpenTelemetry providers. Prometheus scrapes `api:9000/metrics` and
-`worker:9001/metrics` every 15s. Each process exports spans over OTLP HTTP to
+`worker:9001/metrics` every 15s. It also has a 15s scrape target for the
+optional `functional-probe:9002/metrics`; that target is unreachable while the
+probe profile is off. The probe has a separate registry and does not export
+spans. API and worker export over OTLP HTTP to
 `otel-collector:4318/v1/traces`; the Collector applies a memory limiter and
 batching, then forwards over OTLP gRPC to `tempo:4317`. Grafana queries
 Prometheus and Tempo. Prometheus sends alerts to Alertmanager. There is no
@@ -26,18 +29,35 @@ not already exist. Set distinct, locally generated passwords in
 
 ```bash
 docker compose --env-file backend/.env config --quiet
-docker compose --env-file backend/.env build api worker
+docker compose --env-file backend/.env build api
 docker compose --env-file backend/.env up -d --wait db
 docker compose --env-file backend/.env run --rm --no-deps api alembic upgrade head
 docker compose --env-file backend/.env up -d --wait
 python3 scripts/verify-observability-ports.py jc-infrapulse --allow-local-interfaces
 ```
 
-The last command assumes the default project name `jc-infrapulse`. If you use
-`-p`, replace the argument with your chosen name. Grafana:
+The port verification command assumes the default project name
+`jc-infrapulse`. If you use `-p`, replace its project argument. Grafana:
 `http://localhost:3000`, user `GRAFANA_ADMIN_USER` (default `admin`), and the
 configured password. Changing the environment password does not automatically
 reset an administrator already persisted in the volume.
+
+The `sre-probe` profile is off in this default startup. To enable the
+diagnostic functional probe after the API is running, and later disable it:
+
+```bash
+docker compose --env-file backend/.env --profile sre-probe up -d functional-probe
+docker compose --env-file backend/.env --profile sre-probe stop functional-probe
+docker compose --env-file backend/.env --profile sre-probe rm -f functional-probe
+```
+
+The last two commands stop and remove only the stateless probe container.
+Stopping it explicitly matters if it was previously enabled: a later `up`
+without the profile does not promise to stop an already running container.
+The probe uses the API-built backend image; run the documented `build api`
+first after source changes. `FUNCTIONAL_PROBE_INTERVAL_SECONDS` defaults to
+300 (allowed range 10–3600); the isolated integration sets 30. The destination
+is fixed and cannot be configured through this variable.
 
 Compose enables metrics and traces and sets internal bind to `0.0.0.0`. Outside
 Compose, both are disabled by default. For Python development, explicitly set
@@ -55,8 +75,9 @@ docker compose --env-file backend/.env down
 
 | Service | Internal port | Default publication | Networks |
 |---|---|---|---|
-| API | 8000 and metrics 9000 | Only `127.0.0.1:8000` | internal, api_access, telemetry |
+| API | 8000 and metrics 9000 | Only `127.0.0.1:8000` | internal, api_access, telemetry, probe_api |
 | Worker | metrics 9001 | None | internal, monitoring_access, telemetry |
+| Functional probe (optional) | metrics 9002 | None | probe_api, telemetry |
 | PostgreSQL | 5432 | None | internal |
 | Collector | OTLP HTTP 4318; health 13133 | None | telemetry |
 | Tempo | HTTP 3200; OTLP gRPC 4317 | None | telemetry |
@@ -64,8 +85,21 @@ docker compose --env-file backend/.env down
 | Alertmanager | 9093 | None | telemetry |
 | Grafana | 3000 | Only `127.0.0.1:3000` | telemetry, grafana_access |
 
-`internal` and `telemetry` are internal Docker networks. `monitoring_access`
-retains the checker's existing egress. PostgreSQL does not join `telemetry`.
+`internal`, `probe_api`, and `telemetry` are internal Docker networks. The probe
+has no database network, secrets, or host port. It calls only the fixed API
+list route, with a five-second overall deadline, 64 KiB maximum body, structural
+JSON validation, and no proxy or redirect handling. Its separate outcome
+counter describes completed attempts; a stopped process or scrape gap yields
+unknown results. The default 300-second cadence when enabled does not provide
+a durable expected-probe denominator. Prometheus continues scraping the probe
+target while the profile is off; `up{job="infrapulse-functional-probe"}=0` then
+means the probe exporter is unreachable, **not** that the API failed. Confirm
+whether the profile is enabled before classifying it as a probe incident. The
+API request SLIs use only `job="infrapulse-api"`; probe requests still enter
+their existing denominators when the probe is enabled. See
+[ADR 0006](../adr/0006-diagnostic-functional-api-probe.md).
+
+`monitoring_access` retains the checker's existing egress. PostgreSQL does not join `telemetry`.
 Ports declared in image `EXPOSE` metadata are not published ports. The inspection
 script verifies actual bindings and the database network without reading environment variables.
 

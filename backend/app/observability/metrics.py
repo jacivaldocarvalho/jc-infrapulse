@@ -5,6 +5,7 @@ import socket
 import time
 from socketserver import ThreadingMixIn
 from threading import Thread
+from typing import Protocol
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, make_wsgi_app
@@ -165,7 +166,7 @@ class OwnedHTTPServer(ThreadingMixIn, WSGIServer):
 
 
 class MetricsServer:
-    def __init__(self, metrics: Metrics, host: str, port: int) -> None:
+    def __init__(self, metrics: "RegistryOwner", host: str, port: int) -> None:
         self.metrics, self.host, self.port = metrics, host, port
         self.server: WSGIServer | None = None
         self.thread: Thread | None = None
@@ -196,3 +197,7 @@ class MetricsServer:
             await asyncio.to_thread(self.server.server_close)
         if self.thread is not None:
             await asyncio.to_thread(self.thread.join, 2)
+
+
+class RegistryOwner(Protocol):
+    registry: CollectorRegistry

@@ -62,7 +62,7 @@ The API handles requests and persistence; the worker performs checks independent
 | --- | --- |
 | DevOps | Docker Compose defines the local stack; GitHub Actions validates code, integration, and container images without deploying them. |
 | DevSecOps | Monitoring enforces URL and resolved-address controls; CI validates image builds and generates SBOM and provenance evidence, with a separate informational vulnerability audit. |
-| SRE | Health and readiness endpoints, persisted check history, Prometheus metrics, OpenTelemetry traces, and local dashboards support diagnosis. A provisional local [operational reliability contract](docs/operations/reliability-contract.md) defines two API request SLOs; other proposed SLIs have no targets. |
+| SRE | Health and readiness endpoints, persisted check history, Prometheus metrics, OpenTelemetry traces, an optional diagnostic functional API probe, and local dashboards support diagnosis. A provisional local [operational reliability contract](docs/operations/reliability-contract.md) defines two API request SLOs; other proposed SLIs have no targets. The probe is off by default and does not establish an evaluable availability SLI ([ADR 0006](docs/adr/0006-diagnostic-functional-api-probe.md)). |
 | Backend | FastAPI separates API requests from the monitoring worker; SQLAlchemy, Alembic, pytest, Ruff, and mypy support persistence and code quality. |
 | Frontend | React and TypeScript provide the dashboard; CI generates API types from the OpenAPI contract and runs frontend quality, unit, build, and browser checks. |
 

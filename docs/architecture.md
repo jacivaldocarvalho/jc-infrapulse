@@ -11,17 +11,19 @@ flowchart LR
     API --> DB[(PostgreSQL)]
     Worker[Monitoring worker] --> DB
     Worker --> Target[Monitored services]
+    Probe[Functional API probe] --> API
     API --> Collector[OpenTelemetry Collector]
     Worker --> Collector
     Collector --> Tempo[Tempo]
     Prometheus[Prometheus] --> API
     Prometheus --> Worker
+    Prometheus --> Probe
     Prometheus --> Alertmanager[Alertmanager]
     Grafana[Grafana] --> Prometheus
     Grafana --> Tempo
 ```
 
-The frontend, API, and Grafana are published on loopback by the Compose configuration. The worker is a separate process, and the current deployment design uses one replica. The arrows from Prometheus to the API and worker represent scraping metric listeners that are separate from the functional ports.
+The frontend, API, and Grafana are published on loopback by the Compose configuration. The worker and optional diagnostic functional probe are separate processes; the worker design uses one replica. The probe is off by default, with no published port or database network when enabled. Prometheus scrapes separate metric listeners; probe results do not provide an expected-probe denominator ([ADR 0006](adr/0006-diagnostic-functional-api-probe.md)).
 
 ## API and worker
 
@@ -50,6 +52,8 @@ flowchart LR
     Collector --> Tempo[Tempo]
     Prometheus[Prometheus] -->|scrapes metrics| API
     Prometheus -->|scrapes metrics| Worker
+    Probe[Functional API probe] -->|fixed read-only GET| API
+    Prometheus -->|scrapes metrics| Probe
     Prometheus -->|alerts| Alertmanager[Alertmanager]
     Grafana[Grafana] -->|queries| Prometheus
     Grafana -->|queries| Tempo
