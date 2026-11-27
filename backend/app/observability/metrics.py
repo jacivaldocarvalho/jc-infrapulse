@@ -50,6 +50,12 @@ class Metrics:
             "Checks started after confirming an active service, before invoking the checker",
             registry=self.registry,
         )
+        self.check_start_delay = Histogram(
+            "infrapulse_check_start_delay_seconds",
+            "Observed delay from last persisted check plus current interval to check start",
+            buckets=(0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 86400),
+            registry=self.registry,
+        )
         self.check_duration = Histogram(
             "infrapulse_check_duration_seconds",
             "Checker execution duration seconds",

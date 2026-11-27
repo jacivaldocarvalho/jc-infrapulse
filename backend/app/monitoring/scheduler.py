@@ -1,6 +1,9 @@
 import asyncio
 import logging
 import time
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
@@ -63,6 +66,7 @@ class MonitoringScheduler:
         checker: Checker,
         metrics: Metrics | None = None,
         telemetry: Telemetry | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.metrics = metrics or Metrics()
         self.telemetry = telemetry or Telemetry(settings, "worker")
@@ -74,6 +78,7 @@ class MonitoringScheduler:
         self.tasks: dict[UUID, asyncio.Task[None]] = {}
         self.next_due: dict[UUID, float] = {}
         self.stop: asyncio.Event | None = None
+        self.clock = clock or (lambda: datetime.now(UTC))
 
     async def _execute(self, identifier: UUID) -> None:
         stage = "target"
@@ -86,7 +91,17 @@ class MonitoringScheduler:
                     return
                 self.next_due[identifier] = time.monotonic() + target.check_interval_seconds
                 stage = "checker"
+                started_at = self.clock()
+                target = replace(target, started_at=started_at)
                 self.metrics.started_tasks.inc()
+                if target.last_checked_at is not None:
+                    delay = (
+                        started_at
+                        - target.last_checked_at
+                        - timedelta(seconds=target.check_interval_seconds)
+                    ).total_seconds()
+                    if delay >= 0:
+                        self.metrics.check_start_delay.observe(delay)
                 with operation(self.telemetry.tracer, "monitoring.check") as span:
                     outcome = await self.checker.check(target)
                     span.set_attribute("check.status", outcome.status.value)

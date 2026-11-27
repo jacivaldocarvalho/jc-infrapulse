@@ -64,11 +64,26 @@ def list_due_targets(session: Session, limit: int, excluded: set[UUID]) -> list[
 
 
 def active_target(session: Session, service_id: UUID) -> CheckTarget | None:
-    service = session.get(Service, service_id)
-    if service is None or not service.is_active:
+    latest = (
+        select(CheckResult.checked_at)
+        .where(CheckResult.service_id == Service.id)
+        .order_by(CheckResult.checked_at.desc(), CheckResult.id.desc())
+        .limit(1)
+        .correlate(Service)
+        .scalar_subquery()
+    )
+    row = session.execute(
+        select(Service, latest).where(Service.id == service_id, Service.is_active.is_(True))
+    ).one_or_none()
+    if row is None:
         return None
+    service, last_checked_at = row
     return CheckTarget(
-        service.id, service.url, service.timeout_seconds, service.check_interval_seconds
+        service.id,
+        service.url,
+        service.timeout_seconds,
+        service.check_interval_seconds,
+        last_checked_at,
     )
 
 

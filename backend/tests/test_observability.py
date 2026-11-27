@@ -4,6 +4,7 @@ import logging
 import socket
 import threading
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -274,6 +275,185 @@ async def test_saturation_and_cancel_finally() -> None:
     await asyncio.gather(task, return_exceptions=True)
     assert value(metrics, "infrapulse_checks_in_flight") == 0
     assert value(metrics, "infrapulse_check_tasks_cancelled_total") == 1
+    assert value(metrics, "infrapulse_checks_total", {"status": "UP"}) == 0
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "interval", "expected"),
+    [(12, 10, 2), (20, 10, 10), (12, 20, None)],
+)
+async def test_observed_start_delay_uses_shared_start_time_and_current_interval(
+    elapsed: int, interval: int, expected: int | None
+) -> None:
+    started_at = datetime(2026, 1, 1, tzinfo=UTC)
+
+    class Store(MemoryStore):
+        def target(self, identifier: UUID) -> CheckTarget | None:
+            target = super().target(identifier)
+            assert target is not None
+            return CheckTarget(
+                target.id,
+                target.url,
+                target.timeout_seconds,
+                interval,
+                started_at - timedelta(seconds=elapsed),
+            )
+
+    class Checker:
+        async def check(self, target: CheckTarget) -> CheckOutcome:
+            assert target.started_at == started_at
+            return CheckOutcome(target.id, target.started_at, CheckStatus.UP, 200, 1, None)
+
+    metrics = Metrics()
+    scheduler = MonitoringScheduler(
+        config(), Store(1), Checker(), metrics, clock=lambda: started_at
+    )
+    await scheduler.tick()
+    await asyncio.gather(*scheduler.tasks.values())
+    count = value(metrics, "infrapulse_check_start_delay_seconds_count")
+    assert count == (1 if expected is not None else 0)
+    assert value(metrics, "infrapulse_check_start_delay_seconds_sum") == (expected or 0)
+    assert value(metrics, "infrapulse_check_tasks_started_total") == 1
+    assert value(metrics, "infrapulse_checks_total", {"status": "UP"}) == 1
+    buckets = [
+        sample
+        for family in metrics.registry.collect()
+        for sample in family.samples
+        if sample.name == "infrapulse_check_start_delay_seconds_bucket"
+    ]
+    assert sum(sample.labels.get("le") == "+Inf" for sample in buckets) == 1
+    assert all(set(sample.labels) <= {"le"} for sample in buckets)
+
+
+async def test_no_history_or_active_services_has_no_delay_sample() -> None:
+    class Checker:
+        async def check(self, target: CheckTarget) -> CheckOutcome:
+            return CheckOutcome(target.id, datetime.now(UTC), CheckStatus.UP, 200, 1, None)
+
+    metrics = Metrics()
+    store = MemoryStore(1)
+    scheduler = MonitoringScheduler(config(), store, Checker(), metrics)
+    await scheduler.tick()
+    await asyncio.gather(*scheduler.tasks.values())
+    assert value(metrics, "infrapulse_check_start_delay_seconds_count") == 0
+    store.active = False
+    await scheduler.tick()
+    assert value(metrics, "infrapulse_active_services") == 0
+    assert value(metrics, "infrapulse_check_start_delay_seconds_count") == 0
+    assert value(metrics, "infrapulse_check_tasks_started_total") == 1
+
+
+async def test_saturation_then_delayed_start_observes_only_started_attempt() -> None:
+    started_at = datetime(2026, 1, 1, tzinfo=UTC)
+
+    class Store(MemoryStore):
+        def target(self, identifier: UUID) -> CheckTarget | None:
+            target = super().target(identifier)
+            assert target is not None
+            if identifier == self.targets[1].id:
+                return CheckTarget(
+                    target.id,
+                    target.url,
+                    target.timeout_seconds,
+                    10,
+                    started_at - timedelta(seconds=20),
+                )
+            return target
+
+    class Checker:
+        def __init__(self) -> None:
+            self.first_started = asyncio.Event()
+            self.release = asyncio.Event()
+
+        async def check(self, target: CheckTarget) -> CheckOutcome:
+            if target.id == store.targets[0].id:
+                self.first_started.set()
+                await self.release.wait()
+            return CheckOutcome(target.id, started_at, CheckStatus.UP, 200, 1, None)
+
+    store, checker, metrics = Store(2), Checker(), Metrics()
+    scheduler = MonitoringScheduler(
+        config(monitoring_concurrency=1), store, checker, metrics, clock=lambda: started_at
+    )
+    await scheduler.tick()
+    await checker.first_started.wait()
+    await scheduler.tick()
+    assert value(metrics, "infrapulse_scheduler_cycles_total", {"outcome": "saturated"}) == 1
+    assert value(metrics, "infrapulse_check_start_delay_seconds_count") == 0
+    checker.release.set()
+    await asyncio.gather(*scheduler.tasks.values())
+    await scheduler.tick()
+    await asyncio.gather(*scheduler.tasks.values())
+    assert value(metrics, "infrapulse_check_start_delay_seconds_count") == 1
+    assert value(metrics, "infrapulse_check_start_delay_seconds_sum") == 10
+    assert value(metrics, "infrapulse_check_tasks_started_total") == 2
+
+
+async def test_restart_uses_prior_persisted_start_without_duplicate_observation() -> None:
+    started_at = datetime(2026, 1, 1, tzinfo=UTC)
+
+    class Store(MemoryStore):
+        def target(self, identifier: UUID) -> CheckTarget | None:
+            target = super().target(identifier)
+            assert target is not None
+            return CheckTarget(
+                target.id,
+                target.url,
+                target.timeout_seconds,
+                10,
+                started_at - timedelta(seconds=15),
+            )
+
+    class Checker:
+        async def check(self, target: CheckTarget) -> CheckOutcome:
+            return CheckOutcome(target.id, started_at, CheckStatus.UP, 200, 1, None)
+
+    store = Store(1)
+    first_metrics = Metrics()
+    first = MonitoringScheduler(config(), store, Checker(), first_metrics, clock=lambda: started_at)
+    await first.tick()
+    await asyncio.gather(*first.tasks.values())
+    assert value(first_metrics, "infrapulse_check_start_delay_seconds_count") == 1
+    restarted_metrics = Metrics()
+    restarted = MonitoringScheduler(
+        config(), store, Checker(), restarted_metrics, clock=lambda: started_at
+    )
+    await restarted.tick()
+    await asyncio.gather(*restarted.tasks.values())
+    assert value(restarted_metrics, "infrapulse_check_start_delay_seconds_count") == 1
+    assert value(restarted_metrics, "infrapulse_check_start_delay_seconds_sum") == 5
+
+
+async def test_eligible_start_delay_is_recorded_before_checker_exception() -> None:
+    started_at = datetime(2026, 1, 1, tzinfo=UTC)
+
+    class Store(MemoryStore):
+        def target(self, identifier: UUID) -> CheckTarget | None:
+            target = super().target(identifier)
+            assert target is not None
+            return CheckTarget(
+                target.id,
+                target.url,
+                target.timeout_seconds,
+                10,
+                started_at - timedelta(seconds=13),
+            )
+
+    class Checker:
+        async def check(self, target: CheckTarget) -> CheckOutcome:
+            assert target.started_at == started_at
+            raise RuntimeError("checker internal failure")
+
+    metrics = Metrics()
+    scheduler = MonitoringScheduler(
+        config(), Store(1), Checker(), metrics, clock=lambda: started_at
+    )
+    await scheduler.tick()
+    await asyncio.gather(*scheduler.tasks.values())
+    assert value(metrics, "infrapulse_check_start_delay_seconds_count") == 1
+    assert value(metrics, "infrapulse_check_start_delay_seconds_sum") == 3
+    assert value(metrics, "infrapulse_check_tasks_started_total") == 1
+    assert value(metrics, "infrapulse_scheduler_errors_total", {"stage": "checker"}) == 1
     assert value(metrics, "infrapulse_checks_total", {"status": "UP"}) == 0
 
 

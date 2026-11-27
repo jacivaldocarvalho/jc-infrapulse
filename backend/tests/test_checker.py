@@ -2,6 +2,8 @@ import asyncio
 import logging
 import socket
 import ssl
+from dataclasses import replace
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import httpcore
@@ -48,6 +50,13 @@ async def test_http_status(settings: Settings, code: int, status: str) -> None:
     assert result.http_status_code == code
     assert result.response_time_ms >= 0
     assert result.checked_at.utcoffset() is not None
+
+
+async def test_checker_uses_shared_start_timestamp(settings: Settings) -> None:
+    started_at = datetime(2026, 1, 1, tzinfo=UTC)
+    checker = checker_for(settings, b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+    result = await checker.check(replace(target(), started_at=started_at))
+    assert result.checked_at == started_at
 
 
 @pytest.mark.parametrize(

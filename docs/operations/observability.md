@@ -105,6 +105,7 @@ process commands, credentials, or destinations.
 | http_server_requests_total | counter / requests | method, route, status_code | One observation per functional request |
 | http_server_request_duration_seconds | histogram / s | method, route, status_code | Monotonic time to ASGI completion/error |
 | infrapulse_check_tasks_started_total | counter / tasks | none | Active target reread and checker about to be called |
+| infrapulse_check_start_delay_seconds | histogram / s | none | Observed start delay for attempts with prior persisted history |
 | infrapulse_checks_total | counter / checks | status | Checker returned a result, before persistence |
 | infrapulse_check_duration_seconds | histogram / s | status | `response_time_ms / 1000`, includes DNS and failures |
 | infrapulse_checks_in_flight | gauge / tasks | none | Occupied capacity, including database and persistence |
@@ -139,6 +140,21 @@ the existing task cancellation counter. These process-local counters reset on
 restart. Selection is capacity-limited and does not count all due opportunities,
 so none of these counters provides a reliable denominator for check timeliness,
 especially during worker downtime. See the [reliability contract](reliability-contract.md).
+
+For an attempt with a prior persisted result, observed start delay is
+`start UTC timestamp - (last persisted checked_at + current reread interval)`.
+The scheduler passes that same start timestamp to the checker for the persisted
+`checked_at`; it is not completion or database commit time. The active-target
+reread obtains the last timestamp in the same query as the service. An eligible
+sample is recorded before calling the checker, including when it raises. No
+sample is recorded for a first check or a negative difference (including an
+interval change that makes the target not yet due). Each eligible started
+attempt contributes one sample. Buckets in seconds are 0.25, 0.5, 1,
+2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 86400, and the client's
+automatic `+Inf`. Wall-clock adjustments can affect comparisons across checks;
+negative values are omitted rather than clamped. This histogram observes only
+checks that start, so it is not the global timeliness SLI and cannot
+reconstruct opportunities missed during worker downtime or saturation.
 
 The registries share a catalog; query worker metrics with
 `job="infrapulse-worker"` and RED with `job="infrapulse-api"`. Unlabeled series
