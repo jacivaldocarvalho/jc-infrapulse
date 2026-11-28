@@ -249,7 +249,8 @@ retain run_id/service_id without placing them in labels or spans.
 
 Grafana provisions `prometheus` and `tempo` data sources and dashboards:
 
-- InfraPulse API: rate, 5xx ratio, p50/p95/p99, routes, exporter, and loop age.
+- InfraPulse API: rate, 5xx ratio, p50/p95/p99, routes, exporter, loop age,
+  and fixed seven-day request SLI panels.
 - InfraPulse Worker: throughput, states, p95, tasks, errors, and cycle/loop health.
 - InfraPulse Reliability: aggregate destination sample outcomes, persisted
   results, worker internal errors, active-service count, and scrape state.
@@ -259,6 +260,24 @@ zero. Reliability does not provide historical availability per service. That
 data remains in PostgreSQL-backed REST APIs. Traces can be searched in Explore,
 Tempo data source, by `{resource.service.name = "infrapulse-worker"}`. Log trace_ids
 support targeted investigation if the trace was sampled.
+
+The API dashboard's seven-day panels show eligible request volume, the observed
+fraction without 5xx, the observed fraction at or below one second, current
+scrape state, the number of observed scrape samples, and failed scrape samples.
+The two fractions are shown only with at least 1,000 requests in their
+respective denominators and no observed failed API scrape in the seven-day
+window; zero or low volume and
+failed or absent scrape yield no fraction. These panels do not declare an SLO
+met or missed: `up` cannot prove complete coverage after missing series or
+retention loss. The 99.5% and 95% targets remain provisional, without a
+representative baseline. The fixed query window ends at evaluation time in
+UTC; the dashboard time picker does not change it. The existing middleware
+eligibility includes 4xx and synthetic probe requests while the probe runs,
+and excludes `/health`, `/ready`, and `/metrics`. Synthetic requests can bias
+low-volume windows. The histogram's `le="1.0"` bucket supplies the latency
+SLI; interpolated p95 remains a separate diagnostic. Promtool scenarios for
+zero and low volume, counter resets, and failed or absent scrape are kept in
+`observability/tests/api-slo.test.yaml`.
 
 In Grafana 12.1, the Tempo plugin does not implement the generic backend health
 endpoint. The test validates a real trace query through the data-source proxy,

@@ -20,6 +20,25 @@ from integration_support import (
 logger = logging.getLogger("infrapulse.integration")
 
 
+def validate_api_slo_panel_queries() -> None:
+    dashboard = json.loads(
+        (ROOT / "observability/grafana/dashboards/api.json").read_text()
+    )
+    test_rules = json.loads(
+        (ROOT / "observability/tests/api-slo.rules.yaml").read_text()
+    )
+    actual = {
+        f"d2_panel_{panel['id']}": panel["targets"][0]["expr"]
+        for panel in dashboard["panels"]
+        if panel["id"] in {9, 10, 11, 12, 13, 14}
+    }
+    expected = {
+        rule["record"]: rule["expr"] for rule in test_rules["groups"][0]["rules"]
+    }
+    if actual != expected or len(actual) != 6:
+        raise ValueError("D2 dashboard queries differ from promtool test rules")
+
+
 def run_case(
     project: IntegrationProject,
     case: str,
@@ -164,6 +183,7 @@ def main() -> None:
     if args.cleanup:
         project.cleanup()
         return
+    validate_api_slo_panel_queries()
     results = Path(
         os.environ.get(
             "OBSERVABILITY_RESULTS_DIR",
@@ -224,6 +244,11 @@ def main() -> None:
                 "prometheus",
                 "/bin/promtool",
                 ["test", "rules", "/tests/rules.test.yaml"],
+            ),
+            (
+                "prometheus",
+                "/bin/promtool",
+                ["test", "rules", "/tests/api-slo.test.yaml"],
             ),
             (
                 "otel-collector",

@@ -41,6 +41,8 @@ services:
       - ./observability/tests/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
       - ./observability/tests/alerts.yaml:/etc/prometheus/test-alerts.yaml:ro
       - ./observability/tests/rules.test.yaml:/tests/rules.test.yaml:ro
+      - ./observability/tests/api-slo.rules.yaml:/tests/api-slo.rules.yaml:ro
+      - ./observability/tests/api-slo.test.yaml:/tests/api-slo.test.yaml:ro
   monitoring-target:
     build:
       context: ./backend
