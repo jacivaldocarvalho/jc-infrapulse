@@ -35,6 +35,7 @@ Start with the [architecture overview](architecture.md) for the system boundarie
 | [Observability](operations/observability.md) | Local telemetry stack, metrics, traces, and alerting. |
 | [Operational reliability contract](operations/reliability-contract.md) | Platform SLIs, provisional API SLOs, budgets, missing-data rules, and Sprint 07 phase D closure. |
 | [Retention and recovery policy](operations/retention-and-recovery.md) | Partial Sprint 07 phase E closure: provisional retention, simulated backup, isolated recovery, and E4 sizing evidence. |
+| [Essential operations runbooks](operations/runbooks.md) | Phase F triage, alert, scheduler, backup, isolated restore, retention, escalation, and recovery procedures. |
 | [Frontend dashboard](operations/frontend.md) | Frontend development, API contracts, and dashboard behavior. |
 
 ## Documentation naming conventions
