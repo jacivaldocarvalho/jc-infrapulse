@@ -1,4 +1,4 @@
-# Operational reliability contract — Sprint 07, phase B
+# Operational reliability contract — Sprint 07, phase C
 
 ## Scope and status
 
@@ -23,7 +23,7 @@ InfraPulse platform reliability concerns API responses, scheduling, persistence,
 | Scheduler cycle health — **measurable now; no SLO** | `sum(increase(infrapulse_scheduler_cycles_total{job="infrapulse-worker",outcome=~"success|saturated"}[7d])) / sum(increase(infrapulse_scheduler_cycles_total{job="infrapulse-worker"}[7d]))`. | Counts observed cycles. `saturated` is not an internal error, but can still mean late checks. A stopped worker produces no cycles, so this ratio alone cannot measure availability. |
 | Functional API availability — **requires durable expected-probe accounting; no SLO** | Successful functional probes / **expected** scheduled probes in seven days. The independent C4 probe observes executed attempts, not a durable expected schedule. | A known unsuccessful or missed probe is bad; an expected probe with lost telemetry remains in the denominator but has an unknown outcome, making the SLI unevaluable until reconciled. Separately report probe failure, probe-runner failure, and telemetry gaps. `/ready` checks database connectivity and may assist diagnosis, but is not a functional probe. `up` only tests the metrics listener. See [ADR 0006](../adr/0006-diagnostic-functional-api-probe.md). |
 | Check timeliness — **requires implementation; no SLO** | Eligible check opportunities completed and persisted within an agreed grace period / **all eligible due opportunities** in seven days. | A proposed due opportunity is a slot for an active service anchored to registration/activation and its configured interval. Configuration changes start a new schedule at the recorded change time; deactivation ends future slots. Persist schedule history or an independent due ledger so slots during worker downtime and saturation remain in the denominator. This is a future accounting contract: the current scheduler measures intervals between starts and does not replay missed cycles. Do not reconstruct the denominator solely from completed checks. Define grace after a measured baseline; report lateness distribution and missing opportunities separately. The durable schedule is deferred by [ADR 0005](../adr/0005-defer-durable-check-schedule.md). |
-| Result persistence — **requires stronger instrumentation; no SLO** | Confirmed committed eligible results / completed eligible checker outcomes in seven days, with restart-safe reconciliation. | A service deleted before commit is a separate discard, not a persistence failure. Controlled shutdown cancellation and unknown commit outcome need separate states. Current pre-commit `checks_total` and post-commit `check_results_persisted_total` can diverge on process loss or a commit completing after cancellation; their ratio is diagnostic only. |
+| Result persistence — **deferred; no evaluable SLI or SLO** | Proposed: confirmed committed eligible results / completed eligible checker outcomes in seven days, with restart-safe reconciliation. | A service deleted before commit is a separate discard, not a persistence failure. Controlled shutdown cancellation and unknown commit outcome need separate states. Current pre-commit `checks_total` and post-commit `check_results_persisted_total` can diverge on process loss or a commit completing after cancellation; their ratio is diagnostic only. [ADR 0007](../adr/0007-defer-result-persistence-sli.md) records the deferral. |
 
 The C4 probe is off by default under the `sre-probe` Compose profile. An absent
 probe is therefore not evidence of API failure. Its Prometheus target remains
@@ -39,6 +39,18 @@ checker raises. They cannot reveal every due opportunity during worker downtime
 or reconstruct deleted configuration. [ADR 0005](../adr/0005-defer-durable-check-schedule.md)
 records the decision to defer durable scheduling and keep check timeliness
 unevaluated until a trustworthy denominator exists.
+
+### Phase C evidence and classification (C1–C5)
+
+| SLI | Phase C evidence | Classification |
+| --- | --- | --- |
+| API absence of 5xx and latency | Existing request counter and duration histogram provide the specified numerator and denominator. C4 synthetic GETs enter both denominators when the optional probe runs. | Measurable; **provisional** 99.5% and 95% SLOs, subject to complete telemetry and 1,000 eligible requests per seven-day window. No representative baseline or attainment claim. |
+| Scheduler cycle health | Observed cycle outcomes, heartbeat, and capacity help diagnose worker operation. | Measurable over observed cycles; no SLO and no worker-availability claim. |
+| Functional API availability | C4 executes fixed read-only probes and records attempts and outcomes. The profile is off by default; no durable expected-attempt schedule or reconciliation of missed attempts exists. | Diagnostic only; expected-probe SLI unevaluable and no SLO. See [ADR 0006](../adr/0006-diagnostic-functional-api-probe.md). |
+| Check timeliness | C1 counts started checks; C2 observes start delay where prior persisted history exists. C3 found that current configuration and counters cannot reconstruct all due opportunities through downtime, saturation, changes, and deletion. | Diagnostic only; due-opportunity SLI unevaluable and no SLO. See [ADR 0005](../adr/0005-defer-durable-check-schedule.md). |
+| Result persistence | C5 review finds pre-commit checker outcomes, confirmed post-commit results, and deleted-service discards observable, but counters reset and a commit can finish after task cancellation without a matching increment. Process loss and scrape gaps also leave outcomes unresolved. | Diagnostic only; persistence SLI deferred and no SLO. See [ADR 0007](../adr/0007-defer-result-persistence-sli.md). |
+
+Phase C establishes definitions and diagnostic evidence, not a seven-day baseline. No new target follows from these observations. The CI inventory still covers `backend-image` and `nginx-image` only; other Compose images are outside it, so image coverage remains **COVERAGE_PARTIAL**. The shared backend image used by API, worker, and optional probe does not expand that inventory.
 
 ## Monitored destinations
 
