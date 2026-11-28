@@ -73,6 +73,45 @@ The E1 database/tool version and migration-revision fields are now present, but
 the local capture still lacks encryption, off-host verification, and a tested
 restore. No `pg_restore --list` outcome establishes recoverability.
 
+### E2.2 encrypted publication simulation
+
+`scripts/backup_external.py` adds a **simulation only** for disposable E2.1
+captures. The publisher validates the local manifest and archive SHA-256, bundles
+both files, and encrypts the bundle with GPG to a pinned, full recipient
+fingerprint. Its GPG home contains only the recipient public key. A private
+key in that home is rejected. The recipient and signer private keys must be in
+different GPG homes, and the receipt checker uses a public-only signer home.
+A private `0700` destination directory stands in for an external store; it receives only
+ciphertext and minimal object metadata, never the plaintext archive or manifest.
+The published object remains pending until a separate verifier reads it back.
+
+The verifier has the recipient private key in a separate GPG home. It checks the
+remote ciphertext SHA-256, decrypts, verifies the manifest SHA-256 and archive
+SHA-256/size, and signs a receipt with a separately pinned signing key. A third
+GPG home containing only the trusted signer public key verifies the detached
+signature and its binding to object ID, capture ID, key fingerprints, manifest
+hash, and ciphertext hash. The receipt records
+`simulated_destination_verified: true` and **`external_backup_valid: false`**.
+The original E2.1 manifest remains unchanged with `external_backup_valid: false`.
+Only a correctly signed, bound receipt counts as simulated verification evidence.
+
+Publication and verification use a nonblocking destination lock. A failure does
+not delete a previously signed set. Staging created by a failed run is removed;
+pre-existing pending directories or published objects without a receipt are left
+for ownership review. They are not valid backups and are not automatically
+purged. A crash between object rename and directory sync can leave such an
+orphan. No scheduler, real network destination, external authentication, key
+custody, rotation, retention deletion, or independent host failure domain is
+implemented. GPG signing and decryption use disposable test keys only.
+The simulation buffers ciphertext and decrypted bundle content in memory and is
+not sized or approved for production backup volumes.
+
+This simulation does not satisfy E1's off-host copy requirement and provides no
+recoverability proof. In particular, a signed receipt is not an isolated
+`pg_restore` drill. The provisional 35-day retention, 24-hour RPO, 4-hour RTO,
+and lack of PITR remain unchanged. The reliability contract retains its
+provisional API SLOs, unevaluable SLIs, missing baseline, and COVERAGE_PARTIAL.
+
 ### Full proposed workflow for later increments
 
 1. A designated backup operator uses a least-privilege, separately managed credential to take a transactionally consistent PostgreSQL logical archive (proposed `pg_dump` custom format) from the intended database. Record the database and tool versions, capture time, migration revision, archive size, checksum, and completion outcome in a restricted manifest. A logical database dump does not include cluster-global roles; document and provision required roles separately. Check that the archive can be listed before publishing it as complete.
