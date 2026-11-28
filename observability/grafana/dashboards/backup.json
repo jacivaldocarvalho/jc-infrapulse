@@ -1,0 +1,72 @@
+{
+  "uid": "infrapulse-backup",
+  "title": "InfraPulse Backup Diagnostics",
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "15s",
+  "time": {"from": "now-48h", "to": "now"},
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Monitoring operation enabled",
+      "description": "Zero means disabled by configuration; it is not evidence of a valid backup.",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 5},
+      "targets": [{"refId": "A", "expr": "infrapulse_backup_monitor_enabled{job=\"infrapulse-backup-monitor\"}"}]
+    },
+    {
+      "id": 2, "type": "stat", "title": "Observer scrape and scan",
+      "description": "No series means telemetry is absent; zero means a failed scrape or scan.",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 6, "y": 0, "w": 6, "h": 5},
+      "targets": [{"refId": "A", "expr": "up{job=\"infrapulse-backup-monitor\"} * on(job,instance) infrapulse_backup_monitor_scan_ok{job=\"infrapulse-backup-monitor\"}"}]
+    },
+    {
+      "id": 3, "type": "stat", "title": "Verified external backup",
+      "description": "Simulation receipts never set this to one. Zero is not a recovery test.",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 5},
+      "targets": [{"refId": "A", "expr": "infrapulse_backup_external_valid{job=\"infrapulse-backup-monitor\"}"}]
+    },
+    {
+      "id": 4, "type": "stat", "title": "External capture age (hours)",
+      "description": "Shown only with an actual verified external set; 18 h and 24 h are provisional thresholds.",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 18, "y": 0, "w": 6, "h": 5},
+      "fieldConfig": {"defaults": {"unit": "h"}},
+      "targets": [{"refId": "A", "expr": "((time() - infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"}) / 3600) and (infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 0) and on(job,instance) (infrapulse_backup_external_valid{job=\"infrapulse-backup-monitor\"} == 1)"}]
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Evidence by state",
+      "description": "Local, simulated, external and restore are distinct states. A value of zero means no qualifying evidence.",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 5, "w": 12, "h": 8},
+      "targets": [{"refId": "A", "expr": "infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\"} > bool 0", "legendFormat": "{{stage}}"}]
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Evidence problems",
+      "description": "Missing evidence, unavailable object and invalid evidence are separate diagnostics.",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 5, "w": 12, "h": 8},
+      "targets": [
+        {"refId": "A", "expr": "infrapulse_backup_evidence_missing{job=\"infrapulse-backup-monitor\"}", "legendFormat": "missing"},
+        {"refId": "B", "expr": "infrapulse_backup_object_unavailable{job=\"infrapulse-backup-monitor\"}", "legendFormat": "object unavailable"},
+        {"refId": "C", "expr": "infrapulse_backup_evidence_invalid{job=\"infrapulse-backup-monitor\"}", "legendFormat": "invalid"}
+      ]
+    },
+    {
+      "id": 7, "type": "stat", "title": "Last observed local capture duration (seconds)",
+      "description": "No value until a local capture supplies both timestamps; other stage durations remain unknown.",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 13, "w": 12, "h": 5},
+      "fieldConfig": {"defaults": {"unit": "s"}},
+      "targets": [{"refId": "A", "expr": "infrapulse_backup_stage_last_duration_seconds{job=\"infrapulse-backup-monitor\",stage=\"local\"} and on(job,instance,stage) (infrapulse_backup_stage_duration_known{job=\"infrapulse-backup-monitor\",stage=\"local\"} == 1)"}]
+    },
+    {
+      "id": 8, "type": "stat", "title": "35-day retention preview candidates",
+      "description": "Diagnostic preview only. No deletion is enabled; the last valid set is protected.",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 13, "w": 12, "h": 5},
+      "targets": [{"refId": "A", "expr": "infrapulse_backup_retention_candidates{job=\"infrapulse-backup-monitor\"} and on(job,instance) (infrapulse_backup_retention_plan_available{job=\"infrapulse-backup-monitor\"} == 1)"}]
+    }
+  ]
+}

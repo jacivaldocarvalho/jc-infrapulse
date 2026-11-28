@@ -34,6 +34,7 @@ class JsonFormatter(logging.Formatter):
                         "http_method",
                         "http_route",
                         "http_status_code",
+                        "outcome",
                     )
                     if hasattr(record, key)
                 },

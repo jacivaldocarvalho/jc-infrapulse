@@ -1,0 +1,73 @@
+{
+  "rule_files": [
+    "/etc/prometheus/alerts.yaml"
+  ],
+  "evaluation_interval": "1h",
+  "tests": [
+    {
+      "name": "External age thresholds require verified validity and positive timestamp",
+      "interval": "1h",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x865"
+        },
+        {
+          "series": "infrapulse_backup_external_valid{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x865"
+        },
+        {
+          "series": "infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\",stage=\"external\"}",
+          "values": "1+0x865"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "(time() - infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 64800) and (time() - infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} <= 86400) and (infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 0) and on(job,instance) (infrapulse_backup_external_valid{job=\"infrapulse-backup-monitor\"} == 1) and on(job,instance) (up{job=\"infrapulse-backup-monitor\"} == 1)",
+          "eval_time": "18h",
+          "exp_samples": []
+        },
+        {
+          "expr": "(time() - infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 64800) and (time() - infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} <= 86400) and (infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 0) and on(job,instance) (infrapulse_backup_external_valid{job=\"infrapulse-backup-monitor\"} == 1) and on(job,instance) (up{job=\"infrapulse-backup-monitor\"} == 1)",
+          "eval_time": "19h",
+          "exp_samples": [
+            {
+              "labels": "{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\",stage=\"external\"}",
+              "value": 68399
+            }
+          ]
+        },
+        {
+          "expr": "(time() - infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 86400) and (infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 0) and on(job,instance) (infrapulse_backup_external_valid{job=\"infrapulse-backup-monitor\"} == 1) and on(job,instance) (up{job=\"infrapulse-backup-monitor\"} == 1)",
+          "eval_time": "24h",
+          "exp_samples": []
+        },
+        {
+          "expr": "(time() - infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 86400) and (infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 0) and on(job,instance) (infrapulse_backup_external_valid{job=\"infrapulse-backup-monitor\"} == 1) and on(job,instance) (up{job=\"infrapulse-backup-monitor\"} == 1)",
+          "eval_time": "25h",
+          "exp_samples": [
+            {
+              "labels": "{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\",stage=\"external\"}",
+              "value": 89999
+            }
+          ]
+        },
+        {
+          "expr": "(time() - infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 3024000) and (infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 0) and on(job,instance) (infrapulse_backup_external_valid{job=\"infrapulse-backup-monitor\"} == 1) and on(job,instance) (up{job=\"infrapulse-backup-monitor\"} == 1)",
+          "eval_time": "840h",
+          "exp_samples": []
+        },
+        {
+          "expr": "(time() - infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 3024000) and (infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",stage=\"external\"} > 0) and on(job,instance) (infrapulse_backup_external_valid{job=\"infrapulse-backup-monitor\"} == 1) and on(job,instance) (up{job=\"infrapulse-backup-monitor\"} == 1)",
+          "eval_time": "841h",
+          "exp_samples": [
+            {
+              "labels": "{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\",stage=\"external\"}",
+              "value": 3027599
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

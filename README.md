@@ -62,7 +62,7 @@ The API handles requests and persistence; the worker performs checks independent
 | --- | --- |
 | DevOps | Docker Compose defines the local stack; GitHub Actions validates code, integration, and container images without deploying them. |
 | DevSecOps | Monitoring enforces URL and resolved-address controls; CI validates image builds and generates SBOM and provenance evidence, with a separate informational vulnerability audit. |
-| SRE | Health and readiness endpoints, persisted check history, Prometheus metrics, OpenTelemetry traces, and local dashboards support diagnosis. No SLO is defined. |
+| SRE | Health and readiness endpoints, persisted check history, Prometheus metrics, OpenTelemetry traces, an optional diagnostic functional API probe, and local dashboards support diagnosis. A provisional local [operational reliability contract](docs/operations/reliability-contract.md) defines two API request SLOs; other proposed SLIs have no targets. The probe is off by default and does not establish an evaluable availability SLI ([ADR 0006](docs/adr/0006-diagnostic-functional-api-probe.md)). |
 | Backend | FastAPI separates API requests from the monitoring worker; SQLAlchemy, Alembic, pytest, Ruff, and mypy support persistence and code quality. |
 | Frontend | React and TypeScript provide the dashboard; CI generates API types from the OpenAPI contract and runs frontend quality, unit, build, and browser checks. |
 
@@ -121,7 +121,7 @@ No production environment, continuous deployment pipeline, or production readine
 
 The following items are **planned**, not delivered commitments:
 
-- **Observability and reliability:** define service objectives and alerting policies, then evaluate retention and recovery requirements.
+- **Observability and reliability:** validate the provisional API objectives against a baseline, instrument check timeliness and persistence before setting their targets, and evaluate retention and recovery requirements.
 - **Deployment automation:** design a controlled deployment pipeline with verification and rollback steps.
 - **Security:** add authentication and authorization, review public exposure, and define an operational vulnerability response process.
 - **Future deployment:** assess an appropriate hosting model and infrastructure automation after production requirements are defined; no Kubernetes deployment is currently provided.
@@ -131,6 +131,7 @@ The following items are **planned**, not delivered commitments:
 - [Architecture](docs/architecture.md) and [ADRs](docs/adr/0001-http-monitoring.md)
 - [Monitoring operations and URL policy](docs/operations/monitoring.md)
 - [Observability operations](docs/operations/observability.md)
+- [Operational reliability contract](docs/operations/reliability-contract.md) and [ADR 0004](docs/adr/0004-operational-reliability-contract.md)
 - [Frontend operations](docs/operations/frontend.md)
 - [CI evidence and provenance](docs/ci-evidence-f3c2.md)
 

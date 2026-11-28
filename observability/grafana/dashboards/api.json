@@ -224,6 +224,183 @@
           "legendFormat": "{{route}}{{status}}{{stage}}{{job}}"
         }
       ]
+    },
+    {
+      "id": 100,
+      "type": "text",
+      "title": "Provisional API request SLOs \u2014 7-day observed window",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Targets: 99.5% without 5xx and 95% at or below 1 s. At least 1,000 eligible requests and complete telemetry are required for each SLO. These panels show observed fractions only; they do not assert that an SLO was met. Blank fraction means insufficient sample or unavailable data. UTC window ends at query time; the dashboard time picker does not change the fixed 7-day calculation. All instrumented functional requests, including 4xx and synthetic probe GETs when enabled, are eligible; /health, /ready, and /metrics are excluded by the middleware. Probe traffic can materially bias low-volume windows. Observed failed scrapes are counted separately. A failed scrape suppresses the fractions, but Prometheus up alone cannot prove complete 7-day coverage after missing series or lost history. Review scrape gaps, retention, and baseline before evaluating an objective."
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Eligible requests in 7d",
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(http_server_requests_total{job=\"infrapulse-api\"}[7d])) or on() (up{job=\"infrapulse-api\"} * 0)",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Observed 5xx-free fraction in 7d (provisional target 99.5%)",
+      "gridPos": {
+        "x": 8,
+        "y": 36,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((1 - ((sum(increase(http_server_requests_total{job=\"infrapulse-api\",status_code=~\"5..\"}[7d])) or vector(0)) / sum(increase(http_server_requests_total{job=\"infrapulse-api\"}[7d])))) and on() (sum(increase(http_server_requests_total{job=\"infrapulse-api\"}[7d])) >= 1000)) and on() ((min_over_time(up{job=\"infrapulse-api\"}[7d]) == 1) and (up{job=\"infrapulse-api\"} == 1))",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Observed \u22641 s fraction in 7d (provisional target 95%)",
+      "gridPos": {
+        "x": 16,
+        "y": 36,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((sum(increase(http_server_request_duration_seconds_bucket{job=\"infrapulse-api\",le=\"1.0\"}[7d])) / sum(increase(http_server_request_duration_seconds_count{job=\"infrapulse-api\"}[7d]))) and on() (sum(increase(http_server_request_duration_seconds_count{job=\"infrapulse-api\"}[7d])) >= 1000)) and on() ((min_over_time(up{job=\"infrapulse-api\"}[7d]) == 1) and (up{job=\"infrapulse-api\"} == 1))",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "API scrape state (1=reachable; 0=failed)",
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"infrapulse-api\"}",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Observed API scrape samples in 7d",
+      "gridPos": {
+        "x": 8,
+        "y": 41,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count_over_time(up{job=\"infrapulse-api\"}[7d])",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Observed failed API scrapes in 7d",
+      "gridPos": {
+        "x": 16,
+        "y": 41,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count_over_time(up{job=\"infrapulse-api\"}[7d]) - sum_over_time(up{job=\"infrapulse-api\"}[7d])",
+          "legendFormat": "{{instance}}"
+        }
+      ]
     }
   ]
 }

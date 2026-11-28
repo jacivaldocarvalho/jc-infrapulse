@@ -22,6 +22,10 @@ Start with the [architecture overview](architecture.md) for the system boundarie
 | [ADR 0001: HTTP monitoring](adr/0001-http-monitoring.md) | Independent worker and controlled HTTP transport. |
 | [ADR 0002: Observability](adr/0002-observability-architecture.md) | Process-isolated metrics and tracing design. |
 | [ADR 0003: Dashboard](adr/0003-frontend-dashboard.md) | SPA design over existing REST contracts. |
+| [ADR 0004: Operational reliability](adr/0004-operational-reliability-contract.md) | Provisional local objectives and platform/destination boundary. |
+| [ADR 0005: Durable check schedule](adr/0005-defer-durable-check-schedule.md) | Decision to defer a slot-based denominator and retain C1/C2 diagnostics. |
+| [ADR 0006: Functional API probe](adr/0006-diagnostic-functional-api-probe.md) | Independent diagnostic probe and its telemetry limits. |
+| [ADR 0007: Result persistence SLI](adr/0007-defer-result-persistence-sli.md) | C5 deferral, reconciliation gaps, and reconsideration criteria. |
 
 ## Operations
 
@@ -29,6 +33,9 @@ Start with the [architecture overview](architecture.md) for the system boundarie
 | --- | --- |
 | [HTTP monitoring](operations/monitoring.md) | Monitoring policy, network controls, and operations. |
 | [Observability](operations/observability.md) | Local telemetry stack, metrics, traces, and alerting. |
+| [Operational reliability contract](operations/reliability-contract.md) | Platform SLIs, provisional API SLOs, budgets, missing-data rules, and Sprint 07 phase D closure. |
+| [Retention and recovery policy](operations/retention-and-recovery.md) | Partial Sprint 07 phase E closure: provisional retention, simulated backup, isolated recovery, and E4 sizing evidence. |
+| [Essential operations runbooks](operations/runbooks.md) | Phase F triage, alert, scheduler, backup, isolated restore, retention, escalation, and recovery procedures. |
 | [Frontend dashboard](operations/frontend.md) | Frontend development, API contracts, and dashboard behavior. |
 
 ## Documentation naming conventions
@@ -66,3 +73,4 @@ These names are specific to InfraPulse. Historical filenames are preserved for t
 | [Sprint 06 F3C.4.2C](history/sprints/sprint06-phase-f3c4-2c.md) | Virtual OCI inventory. |
 | [Sprint 06 F3C.4.2D](history/sprints/sprint06-phase-f3c4-2d.md) | Preliminary OCI package reconciliation. |
 | [Sprint 06 F3C.4 evidence draft](history/sprints/sprint06-phase-f3c4-evidence-draft.md) | F3C.4.3 and F3C.4.4 evidence preparation. |
+| [Sprint 07 report](history/sprints/sprint07-report.md) | Reliability, observability, partial recovery and retention, runbooks, validation evidence, and remaining operational gaps. |
