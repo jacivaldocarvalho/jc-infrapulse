@@ -394,6 +394,11 @@ authorized configuration. Do not put tokens in versioned YAML.
 
 ## Retention, limits, and troubleshooting
 
+The [E1 retention and recovery policy](retention-and-recovery.md) inventories
+data and volumes and proposes unimplemented PostgreSQL retention, backup, and
+recovery parameters. It does not establish a tested restore or change the
+telemetry settings below.
+
 - Prometheus: 15 days and a 2 GB TSDB limit, whichever comes first; persistent volume.
 - Tempo: 72h block retention, with WAL and blocks on a local volume. Compaction is
   asynchronous; retention is not a hard disk limit. Monitor free space.
