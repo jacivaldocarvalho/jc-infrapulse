@@ -9,8 +9,11 @@ import time
 import unittest
 from pathlib import Path
 
+from backup_external import publish_simulated, verify_simulated
 from backup_postgres import capture
+from restore_encrypted import restore_encrypted
 from restore_postgres import restore_local
+from test_backup_external import _gpg, _new_key, _stop_agents
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -275,6 +278,134 @@ class DisposableRestoreTests(unittest.TestCase):
                     _sql(source, "source_test", "SELECT count(*) FROM check_results"),
                     "1",
                 )
+                homes = [
+                    root / name for name in ("recipient", "public", "signer", "trusted")
+                ]
+                scratch_context = tempfile.TemporaryDirectory(
+                    prefix="infrapulse-e32-test-", dir="/dev/shm"
+                )
+                self.addCleanup(scratch_context.cleanup)
+                scratch_root = Path(scratch_context.name)
+                for home in homes:
+                    home.mkdir(mode=0o700)
+                try:
+                    recipient = _new_key(homes[0], "RecipientE32Integration")
+                    signer = _new_key(homes[2], "SignerE32Integration")
+                    _gpg(
+                        homes[1], ["--import"], _gpg(homes[0], ["--export", recipient])
+                    )
+                    _gpg(homes[3], ["--import"], _gpg(homes[2], ["--export", signer]))
+                    simulated = root / "simulated"
+                    simulated.mkdir(mode=0o700)
+                    object_dir = publish_simulated(
+                        published, simulated, homes[1], recipient
+                    )
+                    verify_simulated(object_dir, homes[0], recipient, homes[2], signer)
+                    object_hashes = {
+                        name: hashlib.sha256(
+                            (object_dir / name).read_bytes()
+                        ).hexdigest()
+                        for name in (
+                            "capture.gpg",
+                            "object.json",
+                            "receipt.json",
+                            "receipt.sig",
+                        )
+                    }
+                    _sql(target, "restore_test", "CREATE DATABASE encrypted_test")
+                    _sql(
+                        target,
+                        "encrypted_test",
+                        "GRANT CONNECT ON DATABASE encrypted_test TO writer_test; "
+                        "GRANT USAGE, CREATE ON SCHEMA public TO writer_test",
+                    )
+                    passfile.write_text(
+                        passfile.read_text()
+                        + f"127.0.0.1:{target_port}:encrypted_test:admin_test:{password}\n"
+                    )
+                    passfile.chmod(0o600)
+
+                    def run_encrypted() -> dict[str, object]:
+                        return restore_encrypted(
+                            object_dir,
+                            homes[0],
+                            recipient,
+                            homes[3],
+                            signer,
+                            passfile,
+                            database="encrypted_test",
+                            host="127.0.0.1",
+                            port=target_port,
+                            user="admin_test",
+                            restore_role="writer_test",
+                            expected_cluster_name=cluster,
+                            expected_revision="0002",
+                            disposable_test_data=True,
+                            scratch_root=scratch_root,
+                        )
+
+                    _sql(
+                        target,
+                        "encrypted_test",
+                        "CREATE FUNCTION e32_fail_second() RETURNS event_trigger "
+                        "LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN "
+                        "IF (SELECT count(*) FROM pg_class WHERE relname IN "
+                        "('services','check_results','alembic_version')) >= 2 "
+                        "THEN RAISE EXCEPTION 'synthetic encrypted restore interruption'; END IF; "
+                        "END $$; "
+                        "CREATE EVENT TRIGGER e32_fail_second ON ddl_command_end "
+                        "WHEN TAG IN ('CREATE TABLE') EXECUTE FUNCTION e32_fail_second()",
+                    )
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        run_encrypted()
+                    self.assertEqual(
+                        _sql(
+                            target,
+                            "encrypted_test",
+                            "SELECT count(*) FROM pg_class WHERE relname IN ('services','check_results','alembic_version')",
+                        ),
+                        "0",
+                    )
+                    _sql(
+                        target,
+                        "encrypted_test",
+                        "DROP EVENT TRIGGER e32_fail_second; DROP FUNCTION e32_fail_second()",
+                    )
+                    encrypted_result = run_encrypted()
+                    self.assertTrue(encrypted_result["isolated_restore_completed"])
+                    self.assertIs(encrypted_result["external_backup_valid"], False)
+                    self.assertEqual(
+                        _sql(target, "encrypted_test", "SELECT count(*) FROM services"),
+                        "1",
+                    )
+                    self.assertEqual(
+                        _sql(
+                            target,
+                            "encrypted_test",
+                            "SELECT count(*) FROM check_results",
+                        ),
+                        "1",
+                    )
+                    self.assertEqual(
+                        _sql(
+                            target,
+                            "encrypted_test",
+                            "SELECT count(*) FROM check_results c LEFT JOIN services s ON s.id=c.service_id WHERE s.id IS NULL",
+                        ),
+                        "0",
+                    )
+                    for name, digest in object_hashes.items():
+                        self.assertEqual(
+                            hashlib.sha256(
+                                (object_dir / name).read_bytes()
+                            ).hexdigest(),
+                            digest,
+                        )
+                    self.assertFalse(list(scratch_root.iterdir()))
+                finally:
+                    _stop_agents(tuple(homes))
+                    scratch_context.cleanup()
+                self.assertFalse(scratch_root.exists())
             self.assertFalse(root.exists())
         finally:
             for name in reversed(started):

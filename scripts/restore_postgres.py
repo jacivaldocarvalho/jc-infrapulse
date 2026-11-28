@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from backup_external import _capture, _hash
+from backup_external import _capture, _hash, _private_directory
 
 _TEST_NAME = re.compile(r"[a-z][a-z0-9_]*_test\Z")
 
@@ -56,6 +56,7 @@ def restore_local(
     expected_revision: str,
     timeout: int = 120,
     disposable_test_data: bool = False,
+    scratch_root: Path | None = None,
 ) -> dict[str, object]:
     """Verify a local capture and restore with transactional DDL in a new test DB."""
     if (
@@ -83,6 +84,8 @@ def restore_local(
         or stat.S_IMODE(details.st_mode) != 0o600
     ):
         raise ValueError("Expected owned private libpq passfile")
+    if scratch_root is not None:
+        _private_directory(scratch_root)
     archive, manifest_path, manifest = _capture(capture_dir)
     manifest_digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
     tool_versions = manifest.get("tool_versions")
@@ -202,7 +205,9 @@ def restore_local(
     if extra_schemas != "0":
         raise ValueError("Restore database has a non-default schema")
     started = time.monotonic()
-    with tempfile.TemporaryDirectory(prefix="infrapulse-e31-") as temporary:
+    with tempfile.TemporaryDirectory(
+        prefix="infrapulse-e31-", dir=scratch_root
+    ) as temporary:
         verified_archive = Path(temporary) / "database.dump"
         digest = hashlib.sha256()
         copied_bytes = 0

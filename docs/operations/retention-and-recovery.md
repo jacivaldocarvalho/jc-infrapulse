@@ -257,7 +257,53 @@ production recovery procedure. It does not restore the E2.2 encrypted object,
 validate API queries or `/ready`, measure incident-to-service recovery time or
 synthetic data loss, or provision real global roles and ACLs. The local capture
 still has `external_backup_valid: false`; the E1 24-hour RPO, 4-hour RTO, and
-35-day retention remain provisional and unproven. E3.2 requires separate review.
+35-day retention remain provisional and unproven. E3.2 addresses only the
+encrypted simulation path described below.
+
+### E3.2 disposable encrypted-simulation restore
+
+`scripts/restore_encrypted.py` accepts only a signed E2.2 simulation object and
+calls the E3.1 isolated restore. It first copies the four restricted object
+files into a private temporary snapshot and checks each copy against its source;
+signature validation and decryption use that fixed snapshot. It pins a full
+recipient fingerprint to a private key in a restricted GPG home, verifies the
+receipt using a separate public-only trusted signer home, and checks the
+receipt's object, capture, ciphertext, manifest, archive, and fingerprint
+bindings before decryption. The
+recipient and signer homes must be different. A forged or altered receipt,
+wrong private key, or corrupted ciphertext cannot reach `pg_restore`.
+
+The disposable integration drill places the temporary directory inside an
+owned `0700` scratch directory on `/dev/shm` (tmpfs); E3.1's verified archive
+copy uses the same scratch area. A pre-existing E3.1/E3.2 temporary directory
+there blocks a new attempt and is preserved for operator review, never
+automatically deleted. GPG decrypts into a private temporary directory. The
+ciphertext has a size ceiling, the decrypted TAR is capped at 64 MiB, and the
+GPG child has a 256 MiB
+address-space limit. Python streams archive bytes and rejects a third TAR
+member; it accepts exactly the two regular entries `database.dump` and
+`manifest.json`, with no path-based extraction. The manifest is capped at 64 KiB.
+Hashes and byte counts of the extracted files must match the signed receipt and
+manifest. E3.1 then makes its own verified private snapshot for `pg_restore`.
+Plaintext temporary files are removed on normal success and error paths, while
+the signed object and E2.1 source remain unchanged. The size limits restrict
+this to disposable test data; E2.2 publication and verification still buffer
+content in memory and are not approved for production-sized captures. An abrupt
+process or host failure can leave a plaintext temporary orphan. Keep the scratch
+directory private, quarantine or remove such files only after ownership review,
+and do not resume the drill until it is clear. The default temporary location
+outside the explicit tmpfs drill is not guaranteed to be memory-backed.
+
+Tests cover actual disposable GPG keys, wrong keys, forged receipts, corrupted
+ciphertext, unsafe or oversized TAR members, plaintext cleanup after failure,
+and a PostgreSQL 17 tmpfs restore with an induced transactional rollback.
+Successful checks compare service/result counts and referential integrity in a
+new test database. The receipt, manifest, and E3.2 result all retain
+`external_backup_valid: false`; a signed simulation receipt is not an off-host
+backup or recovery guarantee. API readiness and query checks, synthetic data-loss
+and incident-to-service timing, real key custody, and external validation remain
+outside E3.2. The E1 parameters and **COVERAGE_PARTIAL** are unchanged. E3.3
+requires separate review.
 
 ### Full proposed workflow for later increments
 
