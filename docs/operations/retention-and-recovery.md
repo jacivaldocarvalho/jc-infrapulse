@@ -380,6 +380,37 @@ remain `external_backup_valid: false`; E3.3 also reports
 representative baseline, the deferred SLIs remain unevaluable, and
 **COVERAGE_PARTIAL** remains in force.
 
+### E4.1 disposable check-result retention simulation
+
+`scripts/check_result_retention.py` provides a deletion-free preview of the
+provisional 120-day PostgreSQL check-result policy. It is restricted to a
+loopback disposable test database and an owned `0600` libpq passfile. The tool
+opens a PostgreSQL `REPEATABLE READ, READ ONLY` transaction, fixes its UTC
+evaluation instant and snapshot, and treats only `checked_at < cutoff` as old;
+a row exactly at the cutoff remains recent. It never runs a purge or migration.
+
+Within the snapshot, results are ranked per service by `(checked_at DESC, id
+DESC)`. The latest result is retained even when it is older than 120 days so a
+worker restart does not reinterpret that service as having no history. The
+preview reconciles total rows as retained plus candidates, old rows as
+candidates plus protected old anchors, and retained rows as recent retained
+plus protected old anchors. It also reports future-clock rows, service counts,
+and logical byte estimates for visible retained and candidate rows. These are
+snapshot-bound planning estimates, not physical disk-reclamation forecasts; the
+output always states `simulation_only: true`,
+`deletion_performed: false`, and `retention_compliance_evaluated: false`.
+
+The PostgreSQL 17 disposable test covers an empty database, a database with no
+candidates, the strict temporal boundary, equal timestamps resolved by UUID, a
+service with only an old result, a future-clock row, repeated classification in
+one snapshot, and a concurrent committed insert that remains invisible until a
+later snapshot. It rejects an unprotected transaction, a future evaluation
+clock, an insecure passfile, and a non-disposable destination. Content
+fingerprints before and after successful and rejected simulations confirm that
+the original rows remain unchanged. E4.1 does not add an index, schedule a job,
+authorize deletion, or establish that 120-day retention is met. Query-plan and
+scale analysis remain E4.2 work requiring separate review.
+
 ### Full proposed workflow for later increments
 
 1. A designated backup operator uses a least-privilege, separately managed credential to take a transactionally consistent PostgreSQL logical archive (proposed `pg_dump` custom format) from the intended database. Record the database and tool versions, capture time, migration revision, archive size, checksum, and completion outcome in a restricted manifest. A logical database dump does not include cluster-global roles; document and provision required roles separately. Check that the archive can be listed before publishing it as complete.
