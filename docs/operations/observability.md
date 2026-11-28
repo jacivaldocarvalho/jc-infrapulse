@@ -251,8 +251,8 @@ Grafana provisions `prometheus` and `tempo` data sources and dashboards:
 
 - InfraPulse API: rate, 5xx ratio, p50/p95/p99, routes, exporter, and loop age.
 - InfraPulse Worker: throughput, states, p95, tasks, errors, and cycle/loop health.
-- InfraPulse Reliability: aggregate sample-based UP share, persisted results,
-  technical failures, and active-service count.
+- InfraPulse Reliability: aggregate destination sample outcomes, persisted
+  results, worker internal errors, active-service count, and scrape state.
 
 Without traffic, ratios and quantiles may show no data and should not be read as
 zero. Reliability does not provide historical availability per service. That
@@ -285,15 +285,18 @@ no implicit environment-variable interpolation. Initial rules:
 | API/WorkerNoData | up series absent for 5m | 2m additional |
 | EventLoopStalled | tick >60s, process >120s, scrape UP | 2m |
 | SchedulerStalled | cycle >120s, process >120s, scrape UP | 2m |
-| NoSuccessfulChecks | active services, recent checks, no persisted UP for 10m, process >10m | 2m |
+| NoRecentPersistedUP | active services, recent observed checks, no persisted UP for 10m, process >10m, worker scrape UP | 2m |
 | APIHighErrorRate | 5xx >5%, at least 100 requests in the 5m window | 5m |
 | APIHighLatency | p95 >1s, at least 100 requests in 5m | 5m |
 | SchedulerErrors | internal error observed in the last 5m | 2m |
 | WorkerSaturated | occupancy >90% | 10m |
 
-NoSuccessfulChecks does not necessarily mean the worker is defective: targets
-may be DOWN or persistence may fail. Correlate states, internal errors, and
-persisted results. It does not fire without active services or recent checks.
+NoRecentPersistedUP is a diagnostic alert, not a platform-failure or destination
+availability verdict. Targets may be DOWN while the worker is healthy, or
+persistence may fail. Correlate destination outcomes, scheduler errors, and
+persisted results. It does not fire without active services, recent observed
+checks, or a successful worker scrape. A failed or absent scrape is reported by
+WorkerDown or WorkerNoData instead; neither establishes functional failure.
 Latency and HTTP error alerts do not fire with insufficient traffic. Missing
 series are separate from a failed scrape. Without Prometheus itself, rules are
 not evaluated; external monitoring of the stack is future work.

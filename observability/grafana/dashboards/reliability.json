@@ -21,13 +21,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Aggregate operational samples only. Per-service persisted history and availability remain in PostgreSQL via the REST API. No service_id or URL labels. No data is not 0% availability."
+        "content": "Destination outcomes are sampled observations, not platform availability. UP share uses completed checker outcomes before persistence; persisted counts are separate diagnostics. Internal scheduler errors indicate platform problems. Worker scrape failure or missing telemetry leaves outcomes unknown. Zero active services is not success. No data is not 0% availability. Timeliness and persistence SLIs remain unevaluable; API SLO targets remain provisional with no baseline. No service_id or URL labels."
       }
     },
     {
       "id": 1,
       "type": "timeseries",
-      "title": "Aggregate UP fraction (sample based)",
+      "title": "Destination UP share (observed checks)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -54,7 +54,7 @@
     {
       "id": 2,
       "type": "timeseries",
-      "title": "Persisted results",
+      "title": "Confirmed persisted results by destination status",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -81,7 +81,7 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "Technical failures",
+      "title": "Destination check errors (observed)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -103,12 +103,13 @@
           "expr": "sum by(status)(rate(infrapulse_checks_total{job=\"infrapulse-worker\",status!~\"UP|DOWN\"}[$__rate_interval]))",
           "legendFormat": "{{route}}{{status}}{{stage}}{{job}}"
         }
-      ]
+      ],
+      "description": "DNS, TLS, timeout, connection, and HTTP errors are destination observations; they do not by themselves establish platform failure."
     },
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Active services",
+      "title": "Active services (-1 means not sampled)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -129,6 +130,60 @@
           "refId": "A",
           "expr": "infrapulse_active_services{job=\"infrapulse-worker\"}",
           "legendFormat": "{{route}}{{status}}{{stage}}{{job}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "id": 5,
+      "title": "Worker internal errors",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(stage)(increase(infrapulse_scheduler_errors_total{job=\"infrapulse-worker\"}[$__rate_interval]))",
+          "legendFormat": "{{stage}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "id": 6,
+      "title": "Worker metrics scrape available",
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"infrapulse-worker\"}",
+          "legendFormat": "{{instance}}"
         }
       ]
     }

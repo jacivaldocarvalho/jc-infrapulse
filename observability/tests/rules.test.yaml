@@ -42,7 +42,7 @@
         },
         {
           "eval_time": "15m",
-          "alertname": "InfraPulseNoSuccessfulChecks",
+          "alertname": "InfraPulseNoRecentPersistedUP",
           "exp_alerts": []
         },
         {
@@ -189,12 +189,12 @@
       "alert_rule_test": [
         {
           "eval_time": "5m",
-          "alertname": "InfraPulseNoSuccessfulChecks",
+          "alertname": "InfraPulseNoRecentPersistedUP",
           "exp_alerts": []
         },
         {
           "eval_time": "15m",
-          "alertname": "InfraPulseNoSuccessfulChecks",
+          "alertname": "InfraPulseNoRecentPersistedUP",
           "exp_alerts": [
             {
               "exp_labels": {
@@ -203,7 +203,7 @@
                 "severity": "warning"
               },
               "exp_annotations": {
-                "summary": "Active checks have no recent persisted UP; inspect destination and persistence errors"
+                "summary": "No recent persisted UP with active services and observed checks; inspect destination outcomes and persistence"
               }
             }
           ]
@@ -366,6 +366,91 @@
               },
               "exp_annotations": {
                 "summary": "API p95 exceeds one second with sufficient traffic"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Worker scrape failure must not classify destination or persistence outcome",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "0+0x30"
+        },
+        {
+          "series": "up{job=\"infrapulse-api\",instance=\"api:9000\"}",
+          "values": "1+0x30"
+        },
+        {
+          "series": "infrapulse_active_services{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "1+0x30"
+        },
+        {
+          "series": "infrapulse_last_up_check_timestamp_seconds{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "0+0x30"
+        },
+        {
+          "series": "infrapulse_process_start_timestamp_seconds{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "0+0x30"
+        },
+        {
+          "series": "infrapulse_checks_total{job=\"infrapulse-worker\",instance=\"worker:9001\",status=\"DOWN\"}",
+          "values": "0+10x30"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "15m",
+          "alertname": "InfraPulseNoRecentPersistedUP",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "15m",
+          "alertname": "InfraPulseWorkerDown",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "infrapulse-worker",
+                "instance": "worker:9001",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "Worker metrics target unavailable"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Absent worker scrape series is telemetry absence, not a destination verdict",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-api\",instance=\"api:9000\"}",
+          "values": "1+0x30"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "15m",
+          "alertname": "InfraPulseNoRecentPersistedUP",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "15m",
+          "alertname": "InfraPulseWorkerNoData",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "critical",
+                "job": "infrapulse-worker"
+              },
+              "exp_annotations": {
+                "summary": "Worker target data absent"
               }
             }
           ]
