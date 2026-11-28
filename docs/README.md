@@ -73,3 +73,4 @@ These names are specific to InfraPulse. Historical filenames are preserved for t
 | [Sprint 06 F3C.4.2C](history/sprints/sprint06-phase-f3c4-2c.md) | Virtual OCI inventory. |
 | [Sprint 06 F3C.4.2D](history/sprints/sprint06-phase-f3c4-2d.md) | Preliminary OCI package reconciliation. |
 | [Sprint 06 F3C.4 evidence draft](history/sprints/sprint06-phase-f3c4-evidence-draft.md) | F3C.4.3 and F3C.4.4 evidence preparation. |
+| [Sprint 07 report](history/sprints/sprint07-report.md) | Reliability, observability, partial recovery and retention, runbooks, validation evidence, and remaining operational gaps. |
