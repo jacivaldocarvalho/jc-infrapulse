@@ -253,13 +253,31 @@ Grafana provisions `prometheus` and `tempo` data sources and dashboards:
   and fixed seven-day request SLI panels.
 - InfraPulse Worker: throughput, states, p95, tasks, errors, and cycle/loop health.
 - InfraPulse Reliability: aggregate destination sample outcomes, persisted
-  results, worker internal errors, active-service count, and scrape state.
+  results, worker internal errors, active-service count, scrape state, and
+  optional functional-probe diagnostics.
 
 Without traffic, ratios and quantiles may show no data and should not be read as
 zero. Reliability does not provide historical availability per service. That
 data remains in PostgreSQL-backed REST APIs. Traces can be searched in Explore,
 Tempo data source, by `{resource.service.name = "infrapulse-worker"}`. Log trace_ids
 support targeted investigation if the trace was sampled.
+
+The Reliability dashboard separates the optional functional probe from API
+request and destination-check signals. It shows probe exporter `up`, rolling
+ten-minute executed attempts by fixed outcome, and the last completed-attempt
+and successful-attempt timestamps. Unix seconds are converted to milliseconds
+for Grafana's date display. A timestamp of zero (before the first event) is
+hidden rather than displayed as 1970. A known unsuccessful attempt
+is an observed failure of the fixed API request. Missing attempts or scrape
+data leave the functional outcome unknown. Because the `sre-probe` profile is
+off by default while its scrape target remains configured, `up=0` may mean an
+intentional deactivation or a failed probe process; check the profile state
+before diagnosing it. It is not evidence that the API failed. The in-memory
+cadence does not record expected attempts through downtime, so these panels
+establish no functional availability SLI or SLO. Probe GETs still enter the
+provisional API request SLO denominators when enabled. Promtool test cases
+for exporter down, absent telemetry, no attempts, observed failure, and
+success are in `observability/tests/probe-panels.test.yaml`.
 
 The API dashboard's seven-day panels show eligible request volume, the observed
 fraction without 5xx, the observed fraction at or below one second, current
