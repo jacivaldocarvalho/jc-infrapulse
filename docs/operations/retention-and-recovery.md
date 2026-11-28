@@ -162,6 +162,58 @@ be read as retention compliance. Actual 35-day disposal, orphan handling, key
 custody, and the behavior of a last valid set beyond 35 days require owner review.
 The separate 120-day PostgreSQL history proposal is unchanged.
 
+### E2 partial closure: E2.1–E2.4
+
+E2 is **partially closed for disposable, local and simulated evidence only**.
+The versioned increments are E2.1 `a110dfd` ([local PostgreSQL capture](../../scripts/backup_postgres.py)),
+E2.2 `c1a9830` ([encrypted simulated publication](../../scripts/backup_external.py)),
+and E2.3 `cfba0b4` ([read-only diagnostics and retention preview](../../scripts/backup_monitor.py)).
+E2.4 was a read-only joint validation and has no commit.
+
+| Joint validation evidence from E2.4 | Observed result |
+| --- | --- |
+| Synthetic end-to-end flow | A disposable PostgreSQL 17.11 instance on Docker tmpfs with Alembic revision `0002` produced a `pg_dump -Fc` capture. SHA-256 matched the manifest; GPG encrypted publication to a private simulated directory was read back, decrypted, checked, and given a signed, object-bound receipt. The read-only observer reported local and simulated timestamps, while external and restore timestamps stayed zero. |
+| Retention preview and isolation | A hypothetical inventory marked an older set as a candidate and protected the newest set even though both exceeded 35 days. The observer and preview left evidence files unchanged. Capture and object directories were `0700`; sensitive files were `0600`. The Compose observer had no published port and joined only the telemetry network, with no database volume, destination, or credentials mounted. |
+| Negative cases and cardinality | The E2 regression suite covered concurrency, interruption, I/O and checksum failures, wrong keys, forged or mismatched receipts, unavailable objects, invalid clocks, and missing telemetry. The observer exported only the four enumerated stage labels; IDs, fingerprints, and paths were absent from metrics. Simulated verification never set external validity. |
+| Repeatable checks | `INFRAPULSE_RUN_BACKUP_INTEGRATION=1 python3 -m unittest discover -s scripts -p 'test_backup_*.py' -q` passed 47 tests, including disposable PostgreSQL. Ruff, mypy, and Git diff checks passed. `python3 scripts/validate-observability.py` validated Prometheus configuration, 22 alert rules, promtool scenarios including the 18-hour, 24-hour, and 35-day boundaries, the backup scrape, Grafana provisioning and panel queries, and telemetry-outage regressions. Disposable Compose resources were removed without changing pre-existing containers. |
+
+These results are reproducible test evidence, not retained backup artifacts or
+recovery proof. The E2.1 manifest and E2.2 signed receipt both retain
+`external_backup_valid: false`. No off-host failure domain, production key
+custody or rotation, backup schedule, attempt ledger, actual 35-day deletion,
+tested restore, or PITR exists. The observer is disabled by default and cannot
+certify external validity. A `pg_restore --list` result checks archive structure;
+it does not demonstrate a usable restored database. The 35-day backup and
+120-day history periods, 24-hour RPO, and 4-hour RTO remain provisional. The
+API SLO targets remain provisional without a representative baseline; functional
+availability, check timeliness, and persistence SLIs remain unevaluable, and
+CI image inventory remains **COVERAGE_PARTIAL**.
+
+Future external validation requires an approved off-host destination and failure
+domain, assigned data/backup/security owners, least-privilege destination access,
+approved encryption key custody and rotation, and a documented schedule and
+capacity plan. A candidate set must be copied and independently read back;
+verification must bind the destination object, ciphertext checksum, manifest,
+archive checksum, and trusted signer to an immutable receipt. Failed, missing,
+expired, or orphaned objects must not replace the last verified set or claim
+external validity. Monitoring must distinguish disabled operation, absent
+telemetry, failed attempts, and a verified external set; retention handling must
+preserve the last valid set and receive separate review before any deletion.
+Only evidence from that real destination may support a future change to the
+external-validity classification.
+
+E3 may begin **only as an isolated restore drill** after its scope, owners,
+disposable credentials, and evidence-handling plan are reviewed. It must use a
+new Compose project and PostgreSQL volume with no route to the existing database
+or application traffic; the original volumes and captured sets stay untouched.
+The drill should verify checksums, restore into an empty database, check schema
+and Alembic compatibility, row counts and referential integrity, exercise API
+readiness and one worker, test corrupt/missing archives and failed restores, and
+record measured recovery point and elapsed time. A successful isolated drill
+would establish evidence only for its tested capture and environment; it would
+not make the simulated destination externally valid or establish the provisional
+RPO/RTO. Production cutover or cleanup remains a separate reviewed decision.
+
 ### Full proposed workflow for later increments
 
 1. A designated backup operator uses a least-privilege, separately managed credential to take a transactionally consistent PostgreSQL logical archive (proposed `pg_dump` custom format) from the intended database. Record the database and tool versions, capture time, migration revision, archive size, checksum, and completion outcome in a restricted manifest. A logical database dump does not include cluster-global roles; document and provision required roles separately. Check that the archive can be listed before publishing it as complete.
@@ -182,6 +234,6 @@ Owner assignments are pending; roles below name responsibilities, not current pe
 | Recovery reviewer | Witness isolated restores, verify data and service behavior, record RPO/RTO measurements and failures. |
 | Security owner | Approve access, encryption, key custody, secret handling, backup disposal, and treatment of deleted records in retained archives. |
 
-Dependencies before enabling a backup or retention job: an approved off-host destination and key custody; version-compatible PostgreSQL client/server tooling; isolated test credentials and network; disk/row-growth estimates; clear ownership and failure escalation; and restore evidence. The only authorized E1 outcome is this policy for review. Subsequent increments must demonstrate a complete, restorable backup and an isolated drill before claiming any RPO/RTO. History pruning also needs a reviewed scheduler-state design and tests for restarts, interval changes, saturation, concurrent service deletion, and rollback. A partial or failed restore is a failure, not evidence of recovery.
+Dependencies before enabling a backup or retention job: an approved off-host destination and key custody; version-compatible PostgreSQL client/server tooling; isolated test credentials and network; disk/row-growth estimates; clear ownership and failure escalation; and restore evidence. E1 established this provisional policy; E2 added only the disposable local and simulated capabilities described above. Later increments must demonstrate a complete, restorable external backup and an isolated drill before claiming any RPO/RTO. History pruning also needs a reviewed scheduler-state design and tests for restarts, interval changes, saturation, concurrent service deletion, and rollback. A partial or failed restore is a failure, not evidence of recovery.
 
 The [operational reliability contract](reliability-contract.md) still has provisional API targets, no representative baseline, and unevaluable functional availability, check timeliness, and persistence SLIs. CI image inventory remains **COVERAGE_PARTIAL**; backup planning does not expand it. This policy creates no production availability guarantee.
