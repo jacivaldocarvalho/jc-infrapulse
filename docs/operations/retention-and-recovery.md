@@ -302,7 +302,39 @@ new test database. The receipt, manifest, and E3.2 result all retain
 `external_backup_valid: false`; a signed simulation receipt is not an off-host
 backup or recovery guarantee. API readiness and query checks, synthetic data-loss
 and incident-to-service timing, real key custody, and external validation remain
-outside E3.2. The E1 parameters and **COVERAGE_PARTIAL** are unchanged. E3.3
+outside E3.2. The E1 parameters and **COVERAGE_PARTIAL** are unchanged.
+
+### E3.3 disposable functional validation
+
+`scripts/validate_restore.py` runs only after an E3.1/E3.2 isolated restore has
+reported success. It rejects non-disposable database names, non-loopback hosts,
+an incompatible Alembic revision, and any result that claims external validity.
+It checks the PostgreSQL 17 cluster and Alembic revision again, exact service and
+check counts, referential integrity, the check-result foreign key, and a
+synthetic result marker. It then starts the real FastAPI application against the
+disposable restored database and checks service listing, service detail, check
+history, and `/ready`. Failure of any check prevents a functional recovery
+success result.
+
+The drill inserts one result marker before capture and a different marker after
+capture in the synthetic source. The restored target must contain the first
+marker and exclude the second. The incident timestamp is recorded after the
+second marker. The validator reports capture age at that incident, the time
+between the recoverable marker and incident as *synthetic observed loss*, and
+incident-to-functional-validation elapsed time on a monotonic clock. The age
+and loss timestamps use UTC clocks across the synthetic host and database;
+clock skew would invalidate their interpretation. These measurements describe
+this small, local, already provisioned drill. They do not prove the provisional
+24-hour RPO or 4-hour RTO: there is no off-host backup, PITR, infrastructure
+rebuild, operator response, worker startup, or production cutover. The result
+retains `external_backup_valid: false` and `rpo_rto_proven: false`.
+
+The PostgreSQL 17 disposable integration test verifies a passing API and
+database state, then rejects a wrong expected count and an unexpectedly present
+post-capture marker. The test does not claim externally recoverable data or
+full service recovery. The installed FastAPI test client emits a deprecation
+warning about its httpx adapter, but the local test completes; this drill does
+not require a dependency change. **COVERAGE_PARTIAL** remains in force. E3.4
 requires separate review.
 
 ### Full proposed workflow for later increments

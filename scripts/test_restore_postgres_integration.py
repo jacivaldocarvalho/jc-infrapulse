@@ -1,19 +1,28 @@
 """E3.1 isolated PostgreSQL 17 restore; Docker containers and data are disposable."""
 
 import hashlib
+import json
 import os
 import secrets
 import subprocess
 import tempfile
 import time
 import unittest
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+from uuid import UUID
 
 from backup_external import publish_simulated, verify_simulated
 from backup_postgres import capture
+from fastapi.testclient import TestClient
+from httpx import Response
+from pydantic import SecretStr
 from restore_encrypted import restore_encrypted
 from restore_postgres import restore_local
 from test_backup_external import _gpg, _new_key, _stop_agents
+from validate_restore import Settings, validate_functional_restore
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -169,6 +178,35 @@ class DisposableRestoreTests(unittest.TestCase):
                     30,
                     disposable_test_data=True,
                 )
+                before_marker_at = datetime.fromisoformat(
+                    _sql(
+                        source,
+                        "source_test",
+                        f"SELECT checked_at FROM check_results WHERE id='{check_id}'",
+                    )
+                )
+                capture_completed_at = datetime.fromisoformat(
+                    json.loads((published / "manifest.json").read_text())[
+                        "completed_at_utc"
+                    ]
+                )
+                after_id = "33333333-3333-4333-8333-333333333333"
+                _sql(
+                    source,
+                    "source_test",
+                    "INSERT INTO check_results "
+                    "(id,service_id,checked_at,status,http_status_code,response_time_ms) "
+                    f"VALUES ('{after_id}','{service_id}',now(),'UP',200,11.0)",
+                )
+                after_marker_at = datetime.fromisoformat(
+                    _sql(
+                        source,
+                        "source_test",
+                        f"SELECT checked_at FROM check_results WHERE id='{after_id}'",
+                    )
+                )
+                incident_at = datetime.now(UTC)
+                incident_monotonic = time.monotonic()
                 archive = published / "database.dump"
                 before = hashlib.sha256(archive.read_bytes()).hexdigest()
                 manifest_before = hashlib.sha256(
@@ -276,7 +314,7 @@ class DisposableRestoreTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     _sql(source, "source_test", "SELECT count(*) FROM check_results"),
-                    "1",
+                    "2",
                 )
                 homes = [
                     root / name for name in ("recipient", "public", "signer", "trusted")
@@ -374,6 +412,84 @@ class DisposableRestoreTests(unittest.TestCase):
                     encrypted_result = run_encrypted()
                     self.assertTrue(encrypted_result["isolated_restore_completed"])
                     self.assertIs(encrypted_result["external_backup_valid"], False)
+                    settings = Settings(
+                        metrics_enabled=False,
+                        telemetry_enabled=False,
+                        postgres_host="127.0.0.1",
+                        postgres_port=target_port,
+                        postgres_db="encrypted_test",
+                        postgres_user="admin_test",
+                        postgres_password=SecretStr(password),
+                    )
+
+                    def validate(expected_checks: int) -> dict[str, object]:
+                        return validate_functional_restore(
+                            settings,
+                            encrypted_result,
+                            expected_cluster_name=cluster,
+                            expected_revision="0002",
+                            service_id=UUID(service_id),
+                            before_marker_id=UUID(check_id),
+                            after_marker_id=UUID(after_id),
+                            before_marker_at=before_marker_at,
+                            after_marker_at=after_marker_at,
+                            capture_completed_at=capture_completed_at,
+                            incident_at=incident_at,
+                            incident_monotonic=incident_monotonic,
+                            expected_services=1,
+                            expected_checks=expected_checks,
+                            disposable_test_data=True,
+                        )
+
+                    validation = validate(1)
+                    self.assertTrue(validation["functional_recovery_completed"])
+                    self.assertIs(validation["external_backup_valid"], False)
+                    self.assertIs(validation["rpo_rto_proven"], False)
+                    for key in (
+                        "synthetic_loss_seconds",
+                        "capture_age_at_incident_seconds",
+                        "incident_to_functional_recovery_seconds",
+                    ):
+                        measurement = validation[key]
+                        assert isinstance(measurement, float)
+                        self.assertGreater(measurement, 0)
+                    print(
+                        "E3.3 synthetic measurements (seconds): "
+                        f"capture_age={validation['capture_age_at_incident_seconds']:.3f}, "
+                        f"loss={validation['synthetic_loss_seconds']:.3f}, "
+                        f"recovery={validation['incident_to_functional_recovery_seconds']:.3f}"
+                    )
+
+                    original_get = TestClient.get
+
+                    def unavailable_ready(
+                        client: TestClient, url: str, **kwargs: Any
+                    ) -> Response:
+                        if url == "/ready":
+                            return Response(503, json={"status": "not_ready"})
+                        return original_get(client, url, **kwargs)
+
+                    with (
+                        patch.object(TestClient, "get", unavailable_ready),
+                        self.assertRaises(ValueError),
+                    ):
+                        validate(1)
+                    with self.assertRaises(ValueError):
+                        validate(2)
+                    _sql(
+                        target,
+                        "encrypted_test",
+                        "INSERT INTO check_results "
+                        "(id,service_id,checked_at,status,http_status_code,response_time_ms) "
+                        f"VALUES ('{after_id}','{service_id}',now(),'UP',200,11.0)",
+                    )
+                    with self.assertRaises(ValueError):
+                        validate(2)
+                    _sql(
+                        target,
+                        "encrypted_test",
+                        f"DELETE FROM check_results WHERE id='{after_id}'",
+                    )
                     self.assertEqual(
                         _sql(target, "encrypted_test", "SELECT count(*) FROM services"),
                         "1",
