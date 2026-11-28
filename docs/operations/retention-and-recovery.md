@@ -29,6 +29,52 @@ The 120-day history target is a candidate, not a promise of continuous destinati
 
 ## Proposed backup and isolated restore workflow
 
+### E2.1 local capture boundary
+
+`scripts/backup_postgres.py` implements a deliberately local capture primitive for
+disposable environments. It requires an explicitly selected, operator-owned `0700`
+directory and an owned `0600` libpq password file. It runs `pg_dump -Fc` with a
+timeout and a nonblocking per-directory lock, then requires `pg_restore --list` to
+succeed. A SHA-256 digest, archive size, UTC start/end times, database name,
+PostgreSQL server version, `pg_dump`/`pg_restore`/`psql` versions, Alembic revision,
+and `local_capture_only` status are written to a `0600` manifest. The revision and
+server version are checked before and after the dump; a change fails the capture.
+A complete set is published by renaming its private staging directory on the same
+filesystem;
+failed or interrupted captures leave earlier published sets intact. A failed
+parent-directory `fsync` after rename removes the newly published set and reports
+failure; a host crash at that instant can still leave an orphaned local set, which
+must not be interpreted as a valid external backup. A later run does not delete
+pre-existing orphan directories; an operator must verify ownership before any
+cleanup. The CLI suppresses subprocess output to avoid leaking database details
+or credentials.
+
+The resulting archive and manifest are **unencrypted local sensitive data**.
+The manifest explicitly sets `external_backup_valid` to `false`. E2.1 has no
+external copy, approved key custody, schedule, retention deletion, recovery
+monitoring, or restore validation. A successful `pg_restore --list` is an archive
+format check, not a full corruption check or proof of recovery. Run this primitive
+only with disposable data and storage until encryption, external verification,
+ownership, and isolated restore gates are implemented. The provisional 24-hour
+RPO, 4-hour RTO, and 35-day backup retention remain unvalidated; no PITR exists.
+
+The CLI requires `--disposable-test-data` and a database named `test` or ending
+in `_test`. This is a guard against accidental use on the normal application
+database, not proof that the selected data is disposable. The operator must
+verify isolation before invoking it.
+
+Example for an isolated test database only: create a private capture directory
+and libpq passfile outside the repository, then invoke the script with
+`--directory`, `--passfile`, `--database`, `--host`, `--user`, and
+`--disposable-test-data`. The tool never reads `backend/.env`, creates a schedule,
+or mounts `postgres_data`.
+
+The E1 database/tool version and migration-revision fields are now present, but
+the local capture still lacks encryption, off-host verification, and a tested
+restore. No `pg_restore --list` outcome establishes recoverability.
+
+### Full proposed workflow for later increments
+
 1. A designated backup operator uses a least-privilege, separately managed credential to take a transactionally consistent PostgreSQL logical archive (proposed `pg_dump` custom format) from the intended database. Record the database and tool versions, capture time, migration revision, archive size, checksum, and completion outcome in a restricted manifest. A logical database dump does not include cluster-global roles; document and provision required roles separately. Check that the archive can be listed before publishing it as complete.
 2. Encrypt and copy the archive and manifest to a restricted destination outside the Compose host. Keep credentials, encryption keys, backup bytes, and restore logs with sensitive data out of Git, CI artifacts, and public logs. Restrict access, rotate credentials and keys under an approved procedure, and monitor failed or overdue captures. Do not delete a previous valid set until a replacement is verified and retention rules allow it.
 3. For a drill, create a unique Compose project with a **new** PostgreSQL volume and credentials, no shared production database network or application traffic. Restore with `pg_restore` into the empty isolated database. Verify archive checksum first, schema/migration compatibility, service and result counts, referential integrity, representative 90-day API queries, `/ready`, and single-worker startup. Measure the actual recoverable point and end-to-end elapsed time against the provisional RPO/RTO. Test a missing or corrupted archive and a failed restore as negative cases; neither may be reported as recovered.
