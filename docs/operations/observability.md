@@ -330,6 +330,31 @@ sum by(status)(rate(infrapulse_checks_total{job="infrapulse-worker"}[5m]))
 time() - infrapulse_scheduler_last_healthy_cycle_timestamp_seconds{job="infrapulse-worker"}
 ```
 
+## Phase D joint validation
+
+Sprint 07 D5 validated D1–D4 together on the local branch. The four Prometheus
+test files — `observability/tests/rules.test.yaml`, `api-slo.test.yaml`,
+`probe-panels.test.yaml`, and `worker-panels.test.yaml` — contain 28 scenarios
+in total. `promtool check rules` accepted the 11 operational alerts and the
+test-only panel rules; `promtool test rules` passed all four files. Cases cover
+destination `DOWN`, zero active services, low and zero API volume, counter
+resets, absent or failed scrapes, a possibly disabled probe, and internal
+worker errors. The validator also compares dashboard expressions with their
+test-only PromQL rules so the scenarios cannot silently drift from the panels.
+
+`bash scripts/validate-observability.sh` passed in an owned disposable Compose
+project. Its Grafana proxy checks accepted every panel query in the API,
+Worker, and Reliability dashboards, including recovery; six JUnit reports
+recorded one test each with no failures or errors. Probe-absent, observed
+transport/HTTP failure, and Collector-outage cases passed. Cleanup removed the
+project and left pre-existing containers unchanged. The pertinent backend
+regression command, `pytest -q tests/test_observability.py tests/test_functional_probe.py tests/test_scheduler.py`, passed 57 tests in
+the project test image; pytest emitted only a cache-write warning from its
+read-only container filesystem. These are local results, not a representative
+seven-day baseline or remote deployment validation. The [reliability
+contract](reliability-contract.md#phase-d-closure--alerts-and-dashboards-d1d5)
+records the acceptance boundaries and remaining unevaluable SLIs.
+
 ## Alerts and notification configuration
 
 Thresholds can be changed by editing `observability/prometheus/alerts.yaml` and

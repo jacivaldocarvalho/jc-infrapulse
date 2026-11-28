@@ -1,4 +1,4 @@
-# Operational reliability contract — Sprint 07, phase C
+# Operational reliability contract — Sprint 07, phases C–D
 
 ## Scope and status
 
@@ -51,6 +51,20 @@ unevaluated until a trustworthy denominator exists.
 | Result persistence | C5 review finds pre-commit checker outcomes, confirmed post-commit results, and deleted-service discards observable, but counters reset and a commit can finish after task cancellation without a matching increment. Process loss and scrape gaps also leave outcomes unresolved. | Diagnostic only; persistence SLI deferred and no SLO. See [ADR 0007](../adr/0007-defer-result-persistence-sli.md). |
 
 Phase C establishes definitions and diagnostic evidence, not a seven-day baseline. No new target follows from these observations. The CI inventory still covers `backend-image` and `nginx-image` only; other Compose images are outside it, so image coverage remains **COVERAGE_PARTIAL**. The shared backend image used by API, worker, and optional probe does not expand that inventory.
+
+## Phase D closure — alerts and dashboards (D1–D5)
+
+Status: locally validated and documented for review; no production SLO attainment or deployment claim. Phase D adds diagnostic views and tests without changing this contract's eligibility, objectives, or deferred SLIs.
+
+| Increment | Delivered evidence | Local acceptance criterion and result |
+| --- | --- | --- |
+| D1 — alert and Reliability classification | [Alert rules](../../observability/prometheus/alerts.yaml), [Reliability dashboard](../../observability/grafana/dashboards/reliability.json), and [alert scenarios](../../observability/tests/rules.test.yaml). `NoRecentPersistedUP` identifies active services with observed checks but no recent confirmed `UP`; it does not assign the cause to the worker or destination. | **PASS:** destination outcomes, internal scheduler errors, and failed or absent scrapes remain distinct in scenarios with `DOWN`, zero active services, and missing worker telemetry. |
+| D2 — provisional API request views | [API dashboard](../../observability/grafana/dashboards/api.json) and [seven-day PromQL scenarios](../../observability/tests/api-slo.test.yaml). The displayed volume and fractions use existing middleware eligibility, including 4xx and probe GETs when enabled. | **PASS:** each observed fraction requires its own denominator of at least 1,000 requests and no observed failed API scrape. Zero/low volume and absent scrape produce no fraction; counter-reset and eligibility scenarios pass. No panel labels a target met or missed. |
+| D3 — functional probe diagnosis | Probe panels in the [Reliability dashboard](../../observability/grafana/dashboards/reliability.json) and [probe scenarios](../../observability/tests/probe-panels.test.yaml). They show exporter reachability, executed attempts by fixed outcome, and last attempt/success timestamps. | **PASS:** exporter `up=0`, absent series, no attempt, observed failure, and success are tested separately. `up=0` can mean the optional profile is off; no functional availability SLI or SLO is asserted. |
+| D4 — worker diagnosis | [Worker dashboard](../../observability/grafana/dashboards/worker.json) and [worker scenarios](../../observability/tests/worker-panels.test.yaml). Started checks, observed delay, capacity, saturation, internal errors, confirmed commits, and deletion discards remain separate. | **PASS:** no scrape is unknown, zero active services is distinct, `DOWN` is a destination result, and a persistence-stage error is internal. No due-opportunity or restart-safe persistence denominator is inferred. |
+| D5 — joint validation | The [observability guide](observability.md#phase-d-joint-validation) records commands and local results. | **PASS locally:** Prometheus rules and 28 scenarios, three Grafana dashboards, six disposable integration cases, and 57 pertinent backend regressions. |
+
+Acceptance is limited to local behavior and query validation. The two API targets remain **provisional** (99.5% without 5xx and 95% at or below 1 s over seven days), with no representative baseline or claim of attainment. `up` and observed scrape counts cannot prove a complete seven-day telemetry history after an absent series or retention loss; an incomplete window is unknown. The optional probe has no durable expected-attempt schedule; worker start-delay samples omit opportunities during downtime; process counters cannot reconcile uncertain commits. Functional availability, check timeliness, and result persistence therefore remain **unevaluable** as SLIs and have no SLOs. Short-window alerts are diagnostic warnings, not seven-day SLO decisions. CI image coverage remains **COVERAGE_PARTIAL**.
 
 ## Monitored destinations
 
