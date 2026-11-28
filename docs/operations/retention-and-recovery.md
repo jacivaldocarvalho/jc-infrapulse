@@ -1,6 +1,6 @@
 # Retention and recovery policy — Sprint 07 E1
 
-Status: **provisional policy for review**. The periods and objectives below are planning parameters, not implemented retention jobs, externally valid backups, operational recovery tests, or recovery guarantees. E3 has only a disposable isolated restore drill. This document authorizes no deletion or change to existing volumes. It applies to the local Compose architecture in the [architecture overview](../architecture.md), alongside the [reliability contract](reliability-contract.md).
+Status: **Phase E partially closed; provisional policy for review**. The periods and objectives below are planning parameters, not implemented retention jobs, externally valid backups, operational recovery tests, or recovery guarantees. E3 has only a disposable isolated restore drill, and E4 has only a read-only simulation and disposable sizing evidence. This document authorizes no deletion or change to existing volumes. It applies to the local Compose architecture in the [architecture overview](../architecture.md), alongside the [reliability contract](reliability-contract.md).
 
 ## Inventory and current boundaries
 
@@ -410,6 +410,66 @@ fingerprints before and after successful and rejected simulations confirm that
 the original rows remain unchanged. E4.1 does not add an index, schedule a job,
 authorize deletion, or establish that 120-day retention is met. Query-plan and
 scale analysis remain E4.2 work requiring separate review.
+
+### E4.2 disposable query-plan and index comparison
+
+E4.2 used PostgreSQL 17 on tmpfs with 10,000, 100,000, and 1,000,000
+synthetic results spread uniformly over 180 days and up to 1,000 services. Each
+query was warmed once and then measured three times with `EXPLAIN (ANALYZE,
+BUFFERS, FORMAT JSON)`, parallel query disabled, `shared_buffers=256 MB`, and
+`work_mem=64 MB`. These are warm-cache local measurements, not a production
+baseline.
+
+| Results | Current index: full preview / 1,000-row selection | Plus temporary B-tree `(checked_at, id)` | Plus temporary BRIN `(checked_at)` |
+| ---: | ---: | ---: | ---: |
+| 10,000 | 10.5 ms / 7.8 ms | 9.7 ms / 7.6 ms | 9.4 ms / 5.8 ms |
+| 100,000 | 38.6 ms / 19.6 ms | 38.0 ms / 3.0 ms | 80.1 ms / 51.5 ms |
+| 1,000,000 | 413.0 ms / 186.9 ms | 406.4 ms / 3.6 ms | 410.7 ms / 171.1 ms |
+
+The full E4.1 preview retained its sequential scan, sort, and window aggregate
+under all configurations. The current `(service_id, checked_at, id)` index
+continued to serve scheduler and API queries; at one million rows their observed
+medians were 5.9 ms for scheduler selection, 0.034 ms for history, 0.191 ms for
+count, and 0.222 ms for metrics. The additional B-tree was 31.52 MB and reduced
+the proposed 1,000-row retention selection by about 52 times. BRIN was 24 KiB
+but provided little or inconsistent benefit for that ordered, per-service
+selection. No measured median plan used temporary disk blocks.
+
+Concurrent construction at one million rows took 404 ms and generated 28.46 MB
+of WAL for B-tree; scheduler median latency changed from 14.9 to 16.8 ms and the
+largest observation was 27.6 ms. BRIN took 330 ms and generated 16 KiB of WAL.
+These short local samples show compatibility with concurrent reads, not an
+operational latency guarantee. The source load generated 199.3 MB of WAL. Its
+333,333 simulated candidates represented about 21.3 MB of logical row content;
+proportional existing heap and index entries were about 43.8 MB. Projecting the
+observed load-WAL ratio gives a roughly 66 MB capacity reference, but removal
+WAL, dead space, VACUUM duration, and reusable disk were not measured.
+
+Keep the current index. A future E4.3 may propose a B-tree on `(checked_at, id)`
+only with a reviewed migration and measured purge workload. Do not adopt BRIN
+for the measured selection. Begin any future experiment with 1,000-row batches,
+explicit statement, lock, WAL, and dead-tuple limits, and separate VACUUM
+observation. E4.2 creates no migration or index recommendation for immediate
+application.
+
+### E4.3 deferral, E4.4/E5 partial evidence, and Phase E closure
+
+E4.3 is deferred. No purge executor, deletion schedule, migration, production
+index, or VACUUM test exists. E4.4 is therefore partial: it can consolidate the
+E4.1 read-only PostgreSQL 17 tests and the E4.2 disposable plan measurements,
+but it cannot validate deletion, rollback, scheduler behavior during purge,
+dead-tuple cleanup, or physical space recovery.
+
+E5 and Phase E are **partially closed** using only existing evidence: E1 defines
+the provisional policy; E2 validates local capture, simulated encrypted
+publication, diagnostics, and retention preview; E3 validates isolated local
+and encrypted restore plus API readiness; E4 validates a mutation-free history
+preview and disposable query plans. No real off-host destination, approved key
+custody, backup schedule, operational recovery, history purge, production
+capacity baseline, or assigned owner is established. The 24-hour RPO, 4-hour
+RTO, 35-day backup retention, and 120-day history period remain provisional.
+All local and simulated evidence retains `external_backup_valid: false`, and
+**COVERAGE_PARTIAL** remains in force. Phase F requires separate approval.
 
 ### Full proposed workflow for later increments
 
