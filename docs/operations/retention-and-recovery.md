@@ -214,6 +214,51 @@ would establish evidence only for its tested capture and environment; it would
 not make the simulated destination externally valid or establish the provisional
 RPO/RTO. Production cutover or cleanup remains a separate reviewed decision.
 
+### E3.1 disposable local-capture restore
+
+`scripts/restore_postgres.py` restores only an E2.1 local capture into an empty
+PostgreSQL 17 test database on loopback. The caller must explicitly confirm
+disposable data, provide distinct `_test` database and role names, an owned `0600`
+libpq passfile, and the random `infrapulse-e31-` cluster name configured on the
+disposable destination. These checks reduce accidental use against existing
+data; the operator must still verify Docker tmpfs, network and volume isolation.
+The source capture remains read-only. No production credential, Compose volume,
+or destination is configured by this increment.
+
+Before writing, the executor checks capture ownership and permissions, manifest
+scope and `external_backup_valid: false`, archive size and SHA-256, PostgreSQL 17
+server and tool versions, expected Alembic revision `0002`, a distinct
+non-superuser/non-login restore role, and an empty target database. The test
+fixture creates that role explicitly. Restoration uses `pg_restore --no-owner
+--no-acl --exit-on-error --single-transaction --role` against the new database.
+The command reads only a private `0600` temporary copy whose byte count and
+SHA-256 match the E2.1 manifest. The copy is checked again and removed after
+the command, including on failure; the source archive and manifest are checked
+for changes afterward. It rechecks the restored Alembic revision. A
+successful result reports isolated completion and elapsed restore-command time,
+while retaining `external_backup_valid: false`.
+
+The disposable integration test builds the source schema with the repository's
+Alembic migrations, inserts synthetic service and check-result rows, captures
+with E2.1, and restores into a second PostgreSQL 17 container on tmpfs. It checks
+service/result counts and their foreign key, confirms the source archive and
+source row remain unchanged, rejects a nonempty target, and tests a missing
+schema privilege. A synthetic event-trigger failure after DDL confirms the
+single transaction rolls back created tables. Unit tests reject corrupted
+archives, incompatible versions or revision, and destinations outside the test
+boundary. Unit tests also confirm that `pg_restore` receives the verified copy
+and rejects a source changed between initial validation and copying. Temporary
+capture files and both containers are removed by the test
+fixture. Run with `INFRAPULSE_RUN_BACKUP_INTEGRATION=1 python3 -m unittest
+discover -s scripts -p 'test_restore_postgres*.py' -v`.
+
+This is a structural, synthetic restore test, not a verified external backup or
+production recovery procedure. It does not restore the E2.2 encrypted object,
+validate API queries or `/ready`, measure incident-to-service recovery time or
+synthetic data loss, or provision real global roles and ACLs. The local capture
+still has `external_backup_valid: false`; the E1 24-hour RPO, 4-hour RTO, and
+35-day retention remain provisional and unproven. E3.2 requires separate review.
+
 ### Full proposed workflow for later increments
 
 1. A designated backup operator uses a least-privilege, separately managed credential to take a transactionally consistent PostgreSQL logical archive (proposed `pg_dump` custom format) from the intended database. Record the database and tool versions, capture time, migration revision, archive size, checksum, and completion outcome in a restricted manifest. A logical database dump does not include cluster-global roles; document and provision required roles separately. Check that the archive can be listed before publishing it as complete.
