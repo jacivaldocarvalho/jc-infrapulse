@@ -1,6 +1,6 @@
 # Retention and recovery policy — Sprint 07 E1
 
-Status: **provisional policy for review**. The periods and objectives below are planning parameters, not implemented retention jobs, completed backups, tested restores, or recovery guarantees. This document authorizes no deletion or change to existing volumes. It applies to the local Compose architecture in the [architecture overview](../architecture.md), alongside the [reliability contract](reliability-contract.md).
+Status: **provisional policy for review**. The periods and objectives below are planning parameters, not implemented retention jobs, externally valid backups, operational recovery tests, or recovery guarantees. E3 has only a disposable isolated restore drill. This document authorizes no deletion or change to existing volumes. It applies to the local Compose architecture in the [architecture overview](../architecture.md), alongside the [reliability contract](reliability-contract.md).
 
 ## Inventory and current boundaries
 
@@ -334,8 +334,51 @@ database state, then rejects a wrong expected count and an unexpectedly present
 post-capture marker. The test does not claim externally recoverable data or
 full service recovery. The installed FastAPI test client emits a deprecation
 warning about its httpx adapter, but the local test completes; this drill does
-not require a dependency change. **COVERAGE_PARTIAL** remains in force. E3.4
-requires separate review.
+not require a dependency change. **COVERAGE_PARTIAL** remains in force.
+
+### E3 partial closure: E3.1–E3.4 isolated validation complete
+
+E3 is **partially closed for disposable, isolated functional recovery evidence**.
+The versioned increments are E3.1 `261b2d0` ([local restore](../../scripts/restore_postgres.py)),
+E3.2 `93647a3` ([encrypted simulation restore](../../scripts/restore_encrypted.py)),
+and E3.3 `d8c9f91` ([functional validation](../../scripts/validate_restore.py)).
+E3.4 was the read-only joint validation of E3.1–E3.3. It introduced no versioned
+change and therefore has no implementation commit; its evidence is the
+repeatable test record below. This classification supersedes the earlier text
+that incorrectly described E3.4 as pending.
+
+| Joint validation evidence | Observed result |
+| --- | --- |
+| Local and encrypted paths | A synthetic E2.1 `pg_dump -Fc` capture restored into a fresh PostgreSQL 17 database. A signed E2.2 object was independently checked, decrypted, and restored into a second fresh database through E3.1. The capture and signed object hashes stayed unchanged; both results retained `external_backup_valid: false`. |
+| Database and functional checks | Alembic revision `0002`, one service, one captured check, the check-result foreign key, and zero dangling results were confirmed. The real FastAPI app queried service listing, service detail, check history, and `/ready` against the isolated target. The pre-capture marker was present and the post-capture marker absent. |
+| Negative cases and cleanup | E3 tests rejected corrupt captures and ciphertext, incompatible versions, wrong keys, forged receipts, unsafe TAR entries, nonempty targets, wrong counts, a post-capture marker in the target, and a failed `/ready`. Induced restore failures rolled back transactionally. The source remained intact, and disposable containers and `/dev/shm` scratch directories were removed. |
+| Repeatable checks | `INFRAPULSE_RUN_BACKUP_INTEGRATION=1 backend/.venv/bin/python -m unittest discover -s scripts -p 'test_restore_*.py' -v` passed 18 tests, including PostgreSQL 17. The E2 suite passed 47 tests; targeted API regressions passed 59. Ruff, mypy, and Git diff checks passed. |
+
+In the final joint drill, capture age at the synthetic incident was **0.498 s**,
+the interval from the latest captured marker to the incident was **0.789 s**,
+and incident-to-functional-validation time was **4.538 s**. The first two use
+UTC timestamps from the synthetic database and host; clock skew would invalidate
+their interpretation. The elapsed recovery measurement uses a monotonic host
+clock. The drill had already provisioned the environment before its synthetic
+incident and used tiny local data, so these values are observations for this
+run, not an operational RPO/RTO demonstration or a representative baseline.
+
+**Isolated functional recovery** means the captured database was restored into
+new disposable databases and passed the stated data and API checks. **Complete
+operational recovery** would also require an independently verified off-host
+backup, approved key custody and roles, infrastructure reconstruction, a single
+worker startup and behavior check, incident response and cutover, and a measured
+end-to-end service return. None of those operational gates was completed by
+E3.1–E3.4. Production cutover, restoration of deleted records, or cleanup of
+existing volumes is not authorized by this drill.
+
+The E1 24-hour RPO, 4-hour RTO, 35-day backup retention, and 120-day history
+period remain provisional. No PITR, externally valid backup, or production
+recovery claim follows from these tests. The E2.1 manifest and E2.2 receipt
+remain `external_backup_valid: false`; E3.3 also reports
+`rpo_rto_proven: false`. The API objectives remain provisional without a
+representative baseline, the deferred SLIs remain unevaluable, and
+**COVERAGE_PARTIAL** remains in force.
 
 ### Full proposed workflow for later increments
 
