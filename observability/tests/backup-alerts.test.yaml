@@ -1,0 +1,255 @@
+{
+  "rule_files": [
+    "/etc/prometheus/alerts.yaml"
+  ],
+  "evaluation_interval": "1m",
+  "tests": [
+    {
+      "name": "Disabled backup monitoring is not external success or missing evidence",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x30"
+        },
+        {
+          "series": "infrapulse_backup_monitor_enabled{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "0+0x30"
+        },
+        {
+          "series": "infrapulse_backup_monitor_scan_ok{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x30"
+        },
+        {
+          "series": "infrapulse_backup_external_valid{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "0+0x30"
+        },
+        {
+          "series": "infrapulse_backup_evidence_missing{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "0+0x30"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "30m",
+          "alertname": "InfraPulseBackupNoValidExternal",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "30m",
+          "alertname": "InfraPulseBackupEvidenceMissing",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "Enabled operation without evidence reports absence",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x30"
+        },
+        {
+          "series": "infrapulse_backup_monitor_enabled{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x30"
+        },
+        {
+          "series": "infrapulse_backup_monitor_scan_ok{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x30"
+        },
+        {
+          "series": "infrapulse_backup_external_valid{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "0+0x30"
+        },
+        {
+          "series": "infrapulse_backup_evidence_missing{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x30"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "30m",
+          "alertname": "InfraPulseBackupNoValidExternal",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "infrapulse-backup-monitor",
+                "instance": "backup-monitor:9003",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "No verified external PostgreSQL backup; simulation does not qualify"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "30m",
+          "alertname": "InfraPulseBackupEvidenceMissing",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "infrapulse-backup-monitor",
+                "instance": "backup-monitor:9003",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "No backup evidence found by enabled observer"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Failed scrape has its own alert and no external success",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "0+0x10"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "10m",
+          "alertname": "InfraPulseBackupMonitorDown",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "infrapulse-backup-monitor",
+                "instance": "backup-monitor:9003",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "Backup observer scrape failed"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "InfraPulseBackupNoValidExternal",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "Absent scrape series has a distinct alert",
+      "interval": "1m",
+      "input_series": [],
+      "alert_rule_test": [
+        {
+          "eval_time": "10m",
+          "alertname": "InfraPulseBackupMonitorNoData",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "infrapulse-backup-monitor",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "Backup observer telemetry absent"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Simulated evidence cannot satisfy external validity",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x30"
+        },
+        {
+          "series": "infrapulse_backup_monitor_enabled{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x30"
+        },
+        {
+          "series": "infrapulse_backup_monitor_scan_ok{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x30"
+        },
+        {
+          "series": "infrapulse_backup_external_valid{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "0+0x30"
+        },
+        {
+          "series": "infrapulse_backup_stage_last_timestamp_seconds{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\",stage=\"simulated\"}",
+          "values": "1+0x30"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "30m",
+          "alertname": "InfraPulseBackupNoValidExternal",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "infrapulse-backup-monitor",
+                "instance": "backup-monitor:9003",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "No verified external PostgreSQL backup; simulation does not qualify"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Clock failure is distinct from missing evidence",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_backup_monitor_clock_invalid{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_backup_monitor_enabled{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_backup_monitor_scan_ok{job=\"infrapulse-backup-monitor\",instance=\"backup-monitor:9003\"}",
+          "values": "0+0x10"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "10m",
+          "alertname": "InfraPulseBackupMonitorClockInvalid",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "infrapulse-backup-monitor",
+                "instance": "backup-monitor:9003",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "Backup observer clock invalid"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "InfraPulseBackupEvidenceMissing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "InfraPulseBackupNoValidExternal",
+          "exp_alerts": []
+        }
+      ]
+    }
+  ]
+}

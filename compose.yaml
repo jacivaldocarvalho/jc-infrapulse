@@ -75,6 +75,25 @@ services:
     mem_limit: 128m
     cpus: 0.5
     pids_limit: 64
+  backup-monitor:
+    image: ${COMPOSE_PROJECT_NAME:-jc-infrapulse}-backend:local
+    command: ["python", "/opt/backup-monitor/backup_monitor.py", "--root", "/tmp/backup-evidence", "--port", "9003"]
+    volumes:
+      - ./scripts/backup_monitor.py:/opt/backup-monitor/backup_monitor.py:ro
+      - ./scripts/backup_external.py:/opt/backup-monitor/backup_external.py:ro
+    networks: [telemetry]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9003/metrics', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
   db:
     image: postgres:17-bookworm
     environment:

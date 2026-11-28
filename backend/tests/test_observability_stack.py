@@ -38,8 +38,11 @@ def test_real_observability_stack() -> None:
         eventually(lambda: client.get("http://api:8000/ready").status_code == 200)
         eventually(lambda: client.get("http://otel-collector:13133/").status_code == 200)
         eventually(lambda: client.get("http://tempo:3200/ready").status_code == 200)
-        for target in ("api:9000", "worker:9001", "functional-probe:9002"):
+        for target in ("api:9000", "worker:9001", "functional-probe:9002", "backup-monitor:9003"):
             assert client.get(f"http://{target}/metrics").status_code == 200
+        backup_metrics = client.get("http://backup-monitor:9003/metrics").text
+        assert "infrapulse_backup_monitor_enabled 0\n" in backup_metrics
+        assert "infrapulse_backup_external_valid 0\n" in backup_metrics
         response = client.post(
             "http://api:8000/api/v1/services",
             json={
@@ -76,7 +79,7 @@ def test_real_observability_stack() -> None:
                             if t["labels"]["job"].startswith("infrapulse-") and t["health"] == "up"
                         ]
                     )
-                    == 3
+                    == 4
                     else []
                 )
             )
@@ -143,7 +146,7 @@ def test_real_observability_stack() -> None:
                     proxied = grafana(f"/api/datasources/proxy/uid/tempo/api/traces/{trace_id}")
                     assert "batches" in proxied or "resourceSpans" in proxied
                 print("DATASOURCE", uid, "OK")
-            for name in ("api", "worker", "reliability"):
+            for name in ("api", "worker", "reliability", "backup"):
 
                 def load_dashboard(name: str = name) -> Any:
                     return grafana(f"/api/dashboards/uid/infrapulse-{name}")

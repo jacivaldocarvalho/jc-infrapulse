@@ -47,6 +47,8 @@ services:
       - ./observability/tests/probe-panels.test.yaml:/tests/probe-panels.test.yaml:ro
       - ./observability/tests/worker-panels.rules.yaml:/tests/worker-panels.rules.yaml:ro
       - ./observability/tests/worker-panels.test.yaml:/tests/worker-panels.test.yaml:ro
+      - ./observability/tests/backup-alerts.test.yaml:/tests/backup-alerts.test.yaml:ro
+      - ./observability/tests/backup-thresholds.test.yaml:/tests/backup-thresholds.test.yaml:ro
   monitoring-target:
     build:
       context: ./backend

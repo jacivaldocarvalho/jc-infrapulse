@@ -6,11 +6,13 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from backup_external import publish_simulated, verify_receipt, verify_simulated
+from backup_monitor import observe
 
 
 def _gpg(home: Path, arguments: list[str], source: bytes | None = None) -> bytes:
@@ -164,6 +166,44 @@ class ExternalSimulationTests(unittest.TestCase):
         self.assertEqual((published / "receipt.json").stat().st_mode & 0o777, 0o600)
         self.assertEqual((published / "receipt.sig").stat().st_mode & 0o777, 0o600)
         self.assertFalse(_gpg(self.public_home, ["--list-secret-keys"]).strip())
+
+    def test_observer_accepts_signed_simulation_but_rejects_forgery(self) -> None:
+        evidence = self.capture.parent / "observer"
+        evidence.mkdir(mode=0o700)
+        simulated = evidence / "simulated"
+        simulated.mkdir(mode=0o700)
+        published = publish_simulated(
+            self.capture, simulated, self.public_home, self.recipient
+        )
+        verify_simulated(
+            published,
+            self.recipient_home,
+            self.recipient,
+            self.signer_home,
+            self.signer,
+        )
+        snapshot = observe(
+            evidence,
+            enabled=True,
+            trusted_signer_home=self.trusted_home,
+            signer_fingerprint=self.signer,
+            now=time.time() + 1,
+        )
+        self.assertGreater(snapshot.last_timestamp["simulated"], 0)
+        self.assertEqual(snapshot.external_valid, 0)
+        self.assertEqual(snapshot.last_timestamp["external"], 0)
+
+        (published / "receipt.json").write_text("{}")
+        forged = observe(
+            evidence,
+            enabled=True,
+            trusted_signer_home=self.trusted_home,
+            signer_fingerprint=self.signer,
+            now=time.time() + 1,
+        )
+        self.assertEqual(forged.evidence_invalid, 1)
+        self.assertEqual(forged.last_timestamp["simulated"], 0)
+        self.assertEqual(forged.external_valid, 0)
 
     def test_corrupt_ciphertext_is_rejected(self) -> None:
         published = self.publish()

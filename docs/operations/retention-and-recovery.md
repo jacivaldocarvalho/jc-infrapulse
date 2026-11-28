@@ -112,6 +112,56 @@ recoverability proof. In particular, a signed receipt is not an isolated
 and lack of PITR remain unchanged. The reliability contract retains its
 provisional API SLOs, unevaluable SLIs, missing baseline, and COVERAGE_PARTIAL.
 
+### E2.3 read-only monitoring and retention preview
+
+`scripts/backup_monitor.py` exposes an internal diagnostic `/metrics` endpoint.
+The Compose observer runs **disabled by default**, with no evidence volume,
+credentials, or external destination. `infrapulse_backup_monitor_enabled = 0`
+means the operation is not configured; it never means that a backup succeeded.
+When explicitly enabled with a private evidence root, the observer classifies
+local E2.1 captures and signed E2.2 simulation receipts separately. External
+backup validity and tested restore remain zero because neither has a qualifying
+implementation. Simulated receipts cannot set external validity. The observer
+does not decrypt, write to evidence, run a backup, restore, or delete data.
+
+The metrics include the last qualifying timestamp and last duration by the
+bounded stages `local`, `simulated`, `external`, and `restore`; a separate
+`duration_known` gauge prevents an unknown duration from appearing as a measured
+zero. Local duration is derived from the E2.1 manifest. Other stages currently
+have no duration evidence. Evidence-missing, object-unavailable, invalid-evidence,
+scan-failed, disabled, and scrape-absent states are distinct. Evidence failures
+are observations of invalid artifacts, **not** a complete count of failed backup
+attempts: E2.1/E2.2 do not maintain a durable attempt ledger. No object IDs,
+fingerprints, paths, URLs, or unbounded error text are metric labels.
+An available simulated receipt without a configured trusted signer is a scan
+configuration failure, not proof that the receipt is invalid or verified.
+The observer rejects non-finite or non-positive wall-clock time, exports a
+finite zero scan timestamp and an invalid-clock diagnostic, and fails the scan
+closed. Future artifact timestamps are rejected; no such artifact can establish
+external validity.
+
+Prometheus alerts on observer scrape failure or absence separately from evidence
+problems. The no-valid-external alert requires enabled monitoring and a healthy
+scan. Provisional external capture-age warnings begin after 18 hours and become
+critical after 24 hours, but require an actual verified external set. A 35-day
+alert marks an overdue last valid set for review; it does not authorize deletion.
+The [Backup Diagnostics dashboard](../../observability/grafana/dashboards/backup.json)
+shows the four states, monitoring status, evidence problems, external age, local
+duration, and retention preview. No panel claims an RPO/RTO or successful restore.
+
+The `retention_plan()` helper and the
+`--hypothetical-retention-inventory` JSON preview calculate **hypothetical**
+candidates older than 35 days and protect the newest valid set even when it is
+overdue. The input must explicitly mark each synthetic entry
+`hypothetical_external_valid: true`; IDs must be unique and timestamps cannot be
+in the future. The output states `simulation_only: true` and
+`deletion_performed: false`. No file is deleted or mutated. Until a verified
+external inventory exists,
+`infrapulse_backup_retention_plan_available = 0`; candidate count zero must not
+be read as retention compliance. Actual 35-day disposal, orphan handling, key
+custody, and the behavior of a last valid set beyond 35 days require owner review.
+The separate 120-day PostgreSQL history proposal is unchanged.
+
 ### Full proposed workflow for later increments
 
 1. A designated backup operator uses a least-privilege, separately managed credential to take a transactionally consistent PostgreSQL logical archive (proposed `pg_dump` custom format) from the intended database. Record the database and tool versions, capture time, migration revision, archive size, checksum, and completion outcome in a restricted manifest. A logical database dump does not include cluster-global roles; document and provision required roles separately. Check that the archive can be listed before publishing it as complete.

@@ -395,9 +395,16 @@ authorized configuration. Do not put tokens in versioned YAML.
 ## Retention, limits, and troubleshooting
 
 The [E1 retention and recovery policy](retention-and-recovery.md) inventories
-data and volumes and proposes unimplemented PostgreSQL retention, backup, and
-recovery parameters. It does not establish a tested restore or change the
-telemetry settings below.
+data and volumes and records the E2.1 local capture, E2.2 encrypted simulation,
+and E2.3 read-only backup observer. The observer is disabled by default. Its
+four states are local capture, simulated verification, verified external backup,
+and tested restore; only the first two can currently have evidence. The
+[Backup Diagnostics dashboard](../../observability/grafana/dashboards/backup.json)
+and alerts distinguish disabled operation, missing evidence, unavailable object,
+and scrape, scan, or invalid-clock failures. The 18-hour, 24-hour, and 35-day
+thresholds are provisional diagnostics, not proof of the RPO or retention compliance. No
+external backup, tested restore, automatic history cleanup, or backup purge is
+configured. These additions do not change the telemetry settings below.
 
 - Prometheus: 15 days and a 2 GB TSDB limit, whichever comes first; persistent volume.
 - Tempo: 72h block retention, with WAL and blocks on a local volume. Compaction is

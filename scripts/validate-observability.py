@@ -304,6 +304,16 @@ def main() -> None:
                 ["test", "rules", "/tests/worker-panels.test.yaml"],
             ),
             (
+                "prometheus",
+                "/bin/promtool",
+                ["test", "rules", "/tests/backup-alerts.test.yaml"],
+            ),
+            (
+                "prometheus",
+                "/bin/promtool",
+                ["test", "rules", "/tests/backup-thresholds.test.yaml"],
+            ),
+            (
                 "otel-collector",
                 "/otelcol-contrib",
                 ["validate", "--config=/etc/otelcol/config.yaml"],
