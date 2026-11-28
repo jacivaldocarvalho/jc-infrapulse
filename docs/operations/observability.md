@@ -251,7 +251,8 @@ Grafana provisions `prometheus` and `tempo` data sources and dashboards:
 
 - InfraPulse API: rate, 5xx ratio, p50/p95/p99, routes, exporter, loop age,
   and fixed seven-day request SLI panels.
-- InfraPulse Worker: throughput, states, p95, tasks, errors, and cycle/loop health.
+- InfraPulse Worker: throughput, states, p95, tasks, errors, cycle/loop health,
+  and observed scheduling and persistence diagnostics.
 - InfraPulse Reliability: aggregate destination sample outcomes, persisted
   results, worker internal errors, active-service count, scrape state, and
   optional functional-probe diagnostics.
@@ -261,6 +262,25 @@ zero. Reliability does not provide historical availability per service. That
 data remains in PostgreSQL-backed REST APIs. Traces can be searched in Explore,
 Tempo data source, by `{resource.service.name = "infrapulse-worker"}`. Log trace_ids
 support targeted investigation if the trace was sampled.
+
+The Worker dashboard now separates active-service count, observed started
+checks, start-delay p95, capacity occupancy, saturated scheduler cycles,
+internal errors by stage, confirmed committed results, and deleted-service
+discards. `up=0` or absent worker scrape data leaves current worker outcomes
+unknown, even if historical samples remain visible; blank panels are not zero.
+Active services `0` means no active targets, while
+`-1` means the count has not been sampled. A positive active count with no
+started checks requires investigation, not a healthy verdict. Start-delay
+samples require prior persisted history; saturated cycles and occupied
+capacity do not reconstruct due opportunities through downtime. A destination
+`DOWN` is a returned checker outcome, while `stage="persist"` is an internal
+error. Confirmed commits and deleted-service discards are distinct, and the
+process counters do not reconcile uncertain commits after cancellation or
+restart. These panels are diagnostics: the check-timeliness and result-
+persistence SLIs remain unevaluable and have no SLOs. Promtool scenarios for
+missing telemetry, zero active services, active services with no starts,
+destination `DOWN`, saturation, discards, and internal errors are in
+`observability/tests/worker-panels.test.yaml`.
 
 The Reliability dashboard separates the optional functional probe from API
 request and destination-check signals. It shows probe exporter `up`, rolling

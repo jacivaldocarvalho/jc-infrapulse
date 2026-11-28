@@ -1,0 +1,341 @@
+{
+  "rule_files": [
+    "/tests/worker-panels.rules.yaml"
+  ],
+  "evaluation_interval": "1m",
+  "tests": [
+    {
+      "name": "absent worker scrape and metrics are unknown, not zero",
+      "interval": "1m",
+      "input_series": [],
+      "promql_expr_test": [
+        {
+          "expr": "d4_panel_5",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d4_panel_9",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d4_panel_10",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d4_panel_11",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d4_panel_12",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d4_panel_13",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d4_panel_14",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d4_panel_15",
+          "eval_time": "10m",
+          "exp_samples": []
+        }
+      ]
+    },
+    {
+      "name": "zero active services with reachable exporter is distinct from missing data",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_active_services{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "0+0x10"
+        },
+        {
+          "series": "infrapulse_check_tasks_started_total{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "0+0x10"
+        },
+        {
+          "series": "infrapulse_worker_capacity{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "10+0x10"
+        },
+        {
+          "series": "infrapulse_checks_in_flight{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "0+0x10"
+        },
+        {
+          "series": "infrapulse_scheduler_cycles_total{job=\"infrapulse-worker\",instance=\"worker:9001\",outcome=\"saturated\"}",
+          "values": "0+0x10"
+        },
+        {
+          "series": "infrapulse_check_results_discarded_total{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "0+0x10"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d4_panel_9",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_9\",job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "expr": "d4_panel_10",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_10\"}",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "expr": "d4_panel_11",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d4_panel_12",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_12\",job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "expr": "d4_panel_13",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_13\"}",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "expr": "d4_panel_15",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_15\"}",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "active services with no started checks are not healthy by inference",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_active_services{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "2+0x10"
+        },
+        {
+          "series": "infrapulse_check_tasks_started_total{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "0+0x10"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d4_panel_9",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_9\",job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "expr": "d4_panel_10",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_10\"}",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "expr": "d4_panel_11",
+          "eval_time": "10m",
+          "exp_samples": []
+        }
+      ]
+    },
+    {
+      "name": "destination DOWN is observed work, not an internal scheduler error",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_active_services{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_check_tasks_started_total{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "0+1x10"
+        },
+        {
+          "series": "infrapulse_checks_total{job=\"infrapulse-worker\",instance=\"worker:9001\",status=\"DOWN\"}",
+          "values": "0+1x10"
+        },
+        {
+          "series": "infrapulse_check_results_persisted_total{job=\"infrapulse-worker\",instance=\"worker:9001\",status=\"DOWN\"}",
+          "values": "0+1x10"
+        },
+        {
+          "series": "infrapulse_scheduler_errors_total{job=\"infrapulse-worker\",instance=\"worker:9001\",stage=\"persist\"}",
+          "values": "0+0x10"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d4_panel_10",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_10\"}",
+              "value": 10
+            }
+          ]
+        },
+        {
+          "expr": "d4_panel_14",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_14\",status=\"DOWN\"}",
+              "value": 10
+            }
+          ]
+        },
+        {
+          "expr": "d4_panel_5",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_5\",stage=\"persist\"}",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "saturation and deletion discard remain separate diagnostics",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_active_services{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_worker_capacity{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "10+0x10"
+        },
+        {
+          "series": "infrapulse_checks_in_flight{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "10+0x10"
+        },
+        {
+          "series": "infrapulse_scheduler_cycles_total{job=\"infrapulse-worker\",instance=\"worker:9001\",outcome=\"saturated\"}",
+          "values": "0+1x10"
+        },
+        {
+          "series": "infrapulse_check_results_discarded_total{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "0+1x10"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d4_panel_12",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_12\",job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "expr": "d4_panel_13",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_13\"}",
+              "value": 10
+            }
+          ]
+        },
+        {
+          "expr": "d4_panel_15",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_15\"}",
+              "value": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "observed persistence-stage error is internal, not a destination result",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-worker\",instance=\"worker:9001\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_scheduler_errors_total{job=\"infrapulse-worker\",instance=\"worker:9001\",stage=\"persist\"}",
+          "values": "0+1x10"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d4_panel_5",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d4_panel_5\",stage=\"persist\"}",
+              "value": 5
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

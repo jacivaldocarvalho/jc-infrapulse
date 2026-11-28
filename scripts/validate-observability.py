@@ -58,6 +58,28 @@ def validate_probe_panel_queries() -> None:
         raise ValueError("D3 dashboard queries differ from promtool test rules")
 
 
+def validate_worker_panel_queries() -> None:
+    dashboard = json.loads(
+        (ROOT / "observability/grafana/dashboards/worker.json").read_text()
+    )
+    test_rules = json.loads(
+        (ROOT / "observability/tests/worker-panels.rules.yaml").read_text()
+    )
+    panel_ids = {5, 9, 10, 11, 12, 13, 14, 15}
+    actual = {
+        f"d4_panel_{panel['id']}": panel["targets"][0]["expr"].replace(
+            "$__rate_interval", "5m"
+        )
+        for panel in dashboard["panels"]
+        if panel["id"] in panel_ids
+    }
+    expected = {
+        rule["record"]: rule["expr"] for rule in test_rules["groups"][0]["rules"]
+    }
+    if actual != expected or len(actual) != len(panel_ids):
+        raise ValueError("D4 dashboard queries differ from promtool test rules")
+
+
 def run_case(
     project: IntegrationProject,
     case: str,
@@ -204,6 +226,7 @@ def main() -> None:
         return
     validate_api_slo_panel_queries()
     validate_probe_panel_queries()
+    validate_worker_panel_queries()
     results = Path(
         os.environ.get(
             "OBSERVABILITY_RESULTS_DIR",
@@ -274,6 +297,11 @@ def main() -> None:
                 "prometheus",
                 "/bin/promtool",
                 ["test", "rules", "/tests/probe-panels.test.yaml"],
+            ),
+            (
+                "prometheus",
+                "/bin/promtool",
+                ["test", "rules", "/tests/worker-panels.test.yaml"],
             ),
             (
                 "otel-collector",

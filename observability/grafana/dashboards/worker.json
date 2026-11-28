@@ -120,7 +120,7 @@
     {
       "id": 5,
       "type": "timeseries",
-      "title": "Scheduler errors",
+      "title": "Internal scheduler errors by stage",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -140,7 +140,7 @@
         {
           "refId": "A",
           "expr": "sum by(stage)(increase(infrapulse_scheduler_errors_total{job=\"infrapulse-worker\"}[$__rate_interval]))",
-          "legendFormat": "{{route}}{{status}}{{stage}}{{job}}"
+          "legendFormat": "{{stage}}"
         }
       ]
     },
@@ -222,6 +222,210 @@
           "refId": "A",
           "expr": "time() - infrapulse_event_loop_last_tick_timestamp_seconds{job=\"infrapulse-worker\"}",
           "legendFormat": "{{route}}{{status}}{{stage}}{{job}}"
+        }
+      ]
+    },
+    {
+      "id": 100,
+      "type": "text",
+      "title": "Worker diagnostics \u2014 observed work only",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "These panels separate telemetry absence, zero active services, and observed failures. Worker exporter up=0 means metrics are unavailable; blank panels are unknown, not zero. Active services=0 means no configured active targets; -1 means the count has not been sampled. Started checks count only work that reached the checker. Start delay is observed only when a prior persisted result exists. Capacity occupancy and saturated cycles describe pressure, not a complete due-opportunity ledger. Scheduler errors are internal platform failures; destination DOWN is a completed check, not an internal error. Confirmed commits and deleted-service discards are separate diagnostics. Process counters reset and cancellation may leave commit outcome uncertain. Timeliness and result persistence SLIs remain unevaluable; no targets or SLO status are shown."
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Active services (0=none; -1=not sampled)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "infrapulse_active_services{job=\"infrapulse-worker\"}",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Checks started (observed, rolling 10m)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 36,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(infrapulse_check_tasks_started_total{job=\"infrapulse-worker\"}[10m]))",
+          "legendFormat": "started"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Observed check start delay p95",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 36,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by(le)(rate(infrapulse_check_start_delay_seconds_bucket{job=\"infrapulse-worker\"}[$__rate_interval])))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Worker capacity occupancy",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "infrapulse_checks_in_flight{job=\"infrapulse-worker\"} / infrapulse_worker_capacity{job=\"infrapulse-worker\"}",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Saturated scheduler cycles (rolling 10m)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 42,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(infrapulse_scheduler_cycles_total{job=\"infrapulse-worker\",outcome=\"saturated\"}[10m]))",
+          "legendFormat": "saturated"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Confirmed persisted results (rolling 10m)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 42,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(status)(increase(infrapulse_check_results_persisted_total{job=\"infrapulse-worker\"}[10m]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Deleted-service result discards (rolling 10m)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 24,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(infrapulse_check_results_discarded_total{job=\"infrapulse-worker\"}[10m]))",
+          "legendFormat": "discarded"
         }
       ]
     }
