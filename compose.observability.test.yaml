@@ -15,7 +15,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Ephemeral password required}
       TELEMETRY_SAMPLE_RATIO: "1"
       SERVICE_INTERNAL_HOSTS: '["monitoring-target"]'
-    networks: !override [internal, telemetry]
+    networks: !override [internal, telemetry, probe_api]
   worker:
     env_file: !reset []
     environment:
@@ -28,6 +28,11 @@ services:
       MONITORING_INTERNAL_NETWORKS: ${INFRAPULSE_TEST_NETWORKS:-[]}
       MONITORING_ALLOWED_PORTS: '[8080]'
     networks: !override [internal, telemetry]
+  functional-probe:
+    image: ${COMPOSE_PROJECT_NAME:-jc-infrapulse}-backend:local
+    profiles: !override []
+    environment:
+      FUNCTIONAL_PROBE_INTERVAL_SECONDS: "30"
   grafana:
     ports: !reset []
     networks: !override [telemetry]
@@ -36,6 +41,14 @@ services:
       - ./observability/tests/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
       - ./observability/tests/alerts.yaml:/etc/prometheus/test-alerts.yaml:ro
       - ./observability/tests/rules.test.yaml:/tests/rules.test.yaml:ro
+      - ./observability/tests/api-slo.rules.yaml:/tests/api-slo.rules.yaml:ro
+      - ./observability/tests/api-slo.test.yaml:/tests/api-slo.test.yaml:ro
+      - ./observability/tests/probe-panels.rules.yaml:/tests/probe-panels.rules.yaml:ro
+      - ./observability/tests/probe-panels.test.yaml:/tests/probe-panels.test.yaml:ro
+      - ./observability/tests/worker-panels.rules.yaml:/tests/worker-panels.rules.yaml:ro
+      - ./observability/tests/worker-panels.test.yaml:/tests/worker-panels.test.yaml:ro
+      - ./observability/tests/backup-alerts.test.yaml:/tests/backup-alerts.test.yaml:ro
+      - ./observability/tests/backup-thresholds.test.yaml:/tests/backup-thresholds.test.yaml:ro
   monitoring-target:
     build:
       context: ./backend

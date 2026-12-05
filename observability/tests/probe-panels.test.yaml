@@ -1,0 +1,230 @@
+{
+  "rule_files": [
+    "/tests/probe-panels.rules.yaml"
+  ],
+  "evaluation_interval": "1m",
+  "tests": [
+    {
+      "name": "profile possibly disabled: exporter down has no functional verdict",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-functional-probe\",instance=\"functional-probe:9002\"}",
+          "values": "0+0x10"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d3_panel_7",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d3_panel_7\",instance=\"functional-probe:9002\",job=\"infrapulse-functional-probe\"}",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "expr": "d3_panel_8",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d3_panel_9",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d3_panel_10",
+          "eval_time": "10m",
+          "exp_samples": []
+        }
+      ]
+    },
+    {
+      "name": "absent scrape series leaves all probe outcomes unknown",
+      "interval": "1m",
+      "input_series": [],
+      "promql_expr_test": [
+        {
+          "expr": "d3_panel_7",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d3_panel_8",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d3_panel_9",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d3_panel_10",
+          "eval_time": "10m",
+          "exp_samples": []
+        }
+      ]
+    },
+    {
+      "name": "reachable exporter before first attempt has no attempt or success timestamp",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-functional-probe\",instance=\"functional-probe:9002\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_functional_probe_last_attempt_timestamp_seconds{job=\"infrapulse-functional-probe\",instance=\"functional-probe:9002\"}",
+          "values": "0+0x10"
+        },
+        {
+          "series": "infrapulse_functional_probe_last_success_timestamp_seconds{job=\"infrapulse-functional-probe\",instance=\"functional-probe:9002\"}",
+          "values": "0+0x10"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d3_panel_7",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d3_panel_7\",instance=\"functional-probe:9002\",job=\"infrapulse-functional-probe\"}",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "expr": "d3_panel_8",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d3_panel_9",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "d3_panel_10",
+          "eval_time": "10m",
+          "exp_samples": []
+        }
+      ]
+    },
+    {
+      "name": "observed HTTP failure has an attempt but no success",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-functional-probe\",instance=\"functional-probe:9002\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_functional_probe_attempts_total{job=\"infrapulse-functional-probe\",outcome=\"http_failure\"}",
+          "values": "0+1x10"
+        },
+        {
+          "series": "infrapulse_functional_probe_last_attempt_timestamp_seconds{job=\"infrapulse-functional-probe\",instance=\"functional-probe:9002\"}",
+          "values": "1000+0x10"
+        },
+        {
+          "series": "infrapulse_functional_probe_last_success_timestamp_seconds{job=\"infrapulse-functional-probe\",instance=\"functional-probe:9002\"}",
+          "values": "0+0x10"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d3_panel_7",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d3_panel_7\",instance=\"functional-probe:9002\",job=\"infrapulse-functional-probe\"}",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "expr": "d3_panel_8",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d3_panel_8\",outcome=\"http_failure\"}",
+              "value": 10
+            }
+          ]
+        },
+        {
+          "expr": "d3_panel_9",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d3_panel_9\",instance=\"functional-probe:9002\",job=\"infrapulse-functional-probe\"}",
+              "value": 1000000
+            }
+          ]
+        },
+        {
+          "expr": "d3_panel_10",
+          "eval_time": "10m",
+          "exp_samples": []
+        }
+      ]
+    },
+    {
+      "name": "observed success updates both timestamps",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-functional-probe\",instance=\"functional-probe:9002\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "infrapulse_functional_probe_attempts_total{job=\"infrapulse-functional-probe\",outcome=\"success\"}",
+          "values": "0+1x10"
+        },
+        {
+          "series": "infrapulse_functional_probe_last_attempt_timestamp_seconds{job=\"infrapulse-functional-probe\",instance=\"functional-probe:9002\"}",
+          "values": "1000+0x10"
+        },
+        {
+          "series": "infrapulse_functional_probe_last_success_timestamp_seconds{job=\"infrapulse-functional-probe\",instance=\"functional-probe:9002\"}",
+          "values": "1000+0x10"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d3_panel_8",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d3_panel_8\",outcome=\"success\"}",
+              "value": 10
+            }
+          ]
+        },
+        {
+          "expr": "d3_panel_9",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d3_panel_9\",instance=\"functional-probe:9002\",job=\"infrapulse-functional-probe\"}",
+              "value": 1000000
+            }
+          ]
+        },
+        {
+          "expr": "d3_panel_10",
+          "eval_time": "10m",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d3_panel_10\",instance=\"functional-probe:9002\",job=\"infrapulse-functional-probe\"}",
+              "value": 1000000
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

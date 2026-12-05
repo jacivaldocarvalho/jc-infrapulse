@@ -1,0 +1,33 @@
+{
+  "groups": [
+    {
+      "name": "d2",
+      "rules": [
+        {
+          "record": "d2_panel_9",
+          "expr": "sum(increase(http_server_requests_total{job=\"infrapulse-api\"}[7d])) or on() (up{job=\"infrapulse-api\"} * 0)"
+        },
+        {
+          "record": "d2_panel_10",
+          "expr": "((1 - ((sum(increase(http_server_requests_total{job=\"infrapulse-api\",status_code=~\"5..\"}[7d])) or vector(0)) / sum(increase(http_server_requests_total{job=\"infrapulse-api\"}[7d])))) and on() (sum(increase(http_server_requests_total{job=\"infrapulse-api\"}[7d])) >= 1000)) and on() ((min_over_time(up{job=\"infrapulse-api\"}[7d]) == 1) and (up{job=\"infrapulse-api\"} == 1))"
+        },
+        {
+          "record": "d2_panel_11",
+          "expr": "((sum(increase(http_server_request_duration_seconds_bucket{job=\"infrapulse-api\",le=\"1.0\"}[7d])) / sum(increase(http_server_request_duration_seconds_count{job=\"infrapulse-api\"}[7d]))) and on() (sum(increase(http_server_request_duration_seconds_count{job=\"infrapulse-api\"}[7d])) >= 1000)) and on() ((min_over_time(up{job=\"infrapulse-api\"}[7d]) == 1) and (up{job=\"infrapulse-api\"} == 1))"
+        },
+        {
+          "record": "d2_panel_12",
+          "expr": "up{job=\"infrapulse-api\"}"
+        },
+        {
+          "record": "d2_panel_13",
+          "expr": "count_over_time(up{job=\"infrapulse-api\"}[7d])"
+        },
+        {
+          "record": "d2_panel_14",
+          "expr": "count_over_time(up{job=\"infrapulse-api\"}[7d]) - sum_over_time(up{job=\"infrapulse-api\"}[7d])"
+        }
+      ]
+    }
+  ]
+}

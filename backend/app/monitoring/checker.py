@@ -27,6 +27,8 @@ class CheckTarget:
     url: str
     timeout_seconds: int
     check_interval_seconds: int
+    last_checked_at: datetime | None = None
+    started_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,7 @@ class HTTPChecker:
         fields = {"run_id": run_id, "service_id": str(target.id)}
         logger.info("check_started", extra=fields)
         started = time.monotonic()
-        checked_at = datetime.now(UTC)
+        checked_at = target.started_at if target.started_at is not None else datetime.now(UTC)
         code: int | None = None
         error: str | None = None
         try:

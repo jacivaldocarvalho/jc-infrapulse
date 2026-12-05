@@ -38,8 +38,11 @@ def test_real_observability_stack() -> None:
         eventually(lambda: client.get("http://api:8000/ready").status_code == 200)
         eventually(lambda: client.get("http://otel-collector:13133/").status_code == 200)
         eventually(lambda: client.get("http://tempo:3200/ready").status_code == 200)
-        for target in ("api:9000", "worker:9001"):
+        for target in ("api:9000", "worker:9001", "functional-probe:9002", "backup-monitor:9003"):
             assert client.get(f"http://{target}/metrics").status_code == 200
+        backup_metrics = client.get("http://backup-monitor:9003/metrics").text
+        assert "infrapulse_backup_monitor_enabled 0\n" in backup_metrics
+        assert "infrapulse_backup_external_valid 0\n" in backup_metrics
         response = client.post(
             "http://api:8000/api/v1/services",
             json={
@@ -76,12 +79,14 @@ def test_real_observability_stack() -> None:
                             if t["labels"]["job"].startswith("infrapulse-") and t["health"] == "up"
                         ]
                     )
-                    == 2
+                    == 4
                     else []
                 )
             )
             print("SCRAPE", [(t["labels"]["job"], t["health"], t["scrapeUrl"]) for t in targets])
             for expression in (
+                "infrapulse_functional_probe_attempts_total"
+                '{job="infrapulse-functional-probe",outcome="success"} > 0',
                 'sum(http_server_requests_total{job="infrapulse-api"}) > 0',
                 'infrapulse_checks_total{job="infrapulse-worker",status="UP"} > 0',
                 'infrapulse_check_results_persisted_total{job="infrapulse-worker",status="UP"} > 0',
@@ -98,6 +103,7 @@ def test_real_observability_stack() -> None:
 
                 result = eventually(query)
                 print("PROMQL", expression, result[0]["value"][1])
+
             for service in ("infrapulse-api", "infrapulse-worker"):
 
                 def search(service: str = service) -> Any:
@@ -140,7 +146,7 @@ def test_real_observability_stack() -> None:
                     proxied = grafana(f"/api/datasources/proxy/uid/tempo/api/traces/{trace_id}")
                     assert "batches" in proxied or "resourceSpans" in proxied
                 print("DATASOURCE", uid, "OK")
-            for name in ("api", "worker", "reliability"):
+            for name in ("api", "worker", "reliability", "backup"):
 
                 def load_dashboard(name: str = name) -> Any:
                     return grafana(f"/api/dashboards/uid/infrapulse-{name}")
@@ -168,6 +174,40 @@ def test_real_observability_stack() -> None:
             print("ALERTMANAGER", alerts[0]["labels"]["alertname"], alerts[0]["status"]["state"])
         finally:
             client.delete(f"http://api:8000/api/v1/services/{identifier}").raise_for_status()
+
+
+def test_probe_telemetry_absent() -> None:
+    with httpx.Client(timeout=5, trust_env=False) as client:
+
+        def query(expression: str) -> bool:
+            response = client.get(
+                "http://prometheus:9090/api/v1/query", params={"query": expression}
+            )
+            response.raise_for_status()
+            return bool(response.json()["data"]["result"])
+
+        eventually(lambda: query('up{job="infrapulse-functional-probe"} == 0'))
+        assert query('up{job="infrapulse-api"} == 1')
+
+
+@pytest.mark.parametrize("outcome", ["transport_error", "http_failure"])
+def test_probe_observed_failure(outcome: str) -> None:
+    baseline = float(os.environ["INFRAPULSE_PROBE_BASELINE"])
+    with httpx.Client(timeout=5, trust_env=False) as client:
+
+        def failed() -> bool:
+            response = client.get(
+                "http://prometheus:9090/api/v1/query",
+                params={
+                    "query": "infrapulse_functional_probe_attempts_total"
+                    f'{{job="infrapulse-functional-probe",outcome="{outcome}"}} > 0'
+                },
+            )
+            response.raise_for_status()
+            results = response.json()["data"]["result"]
+            return bool(results and float(results[0]["value"][1]) > baseline)
+
+        eventually(failed, timeout=100)
 
 
 @pytest.mark.skipif(

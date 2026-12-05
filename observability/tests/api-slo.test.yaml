@@ -1,0 +1,264 @@
+{
+  "rule_files": [
+    "/tests/api-slo.rules.yaml"
+  ],
+  "evaluation_interval": "1d",
+  "tests": [
+    {
+      "name": "zero volume",
+      "interval": "1d",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-api\",instance=\"api:9000\"}",
+          "values": "1+0x7"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d2_panel_9",
+          "eval_time": "7d",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d2_panel_9\",instance=\"api:9000\",job=\"infrapulse-api\"}",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "expr": "d2_panel_10",
+          "eval_time": "7d",
+          "exp_samples": []
+        },
+        {
+          "expr": "d2_panel_11",
+          "eval_time": "7d",
+          "exp_samples": []
+        },
+        {
+          "expr": "d2_panel_14",
+          "eval_time": "7d",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d2_panel_14\",instance=\"api:9000\",job=\"infrapulse-api\"}",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "low volume",
+      "interval": "1d",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-api\",instance=\"api:9000\"}",
+          "values": "1+0x7"
+        },
+        {
+          "series": "http_server_requests_total{job=\"infrapulse-api\",status_code=\"200\"}",
+          "values": "0+10x7"
+        },
+        {
+          "series": "http_server_request_duration_seconds_count{job=\"infrapulse-api\"}",
+          "values": "0+10x7"
+        },
+        {
+          "series": "http_server_request_duration_seconds_bucket{job=\"infrapulse-api\",le=\"1.0\"}",
+          "values": "0+10x7"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d2_panel_10",
+          "eval_time": "7d",
+          "exp_samples": []
+        },
+        {
+          "expr": "d2_panel_11",
+          "eval_time": "7d",
+          "exp_samples": []
+        }
+      ]
+    },
+    {
+      "name": "failed scrape",
+      "interval": "1d",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-api\",instance=\"api:9000\"}",
+          "values": "0+0x7"
+        },
+        {
+          "series": "http_server_requests_total{job=\"infrapulse-api\",status_code=\"200\"}",
+          "values": "0+200x7"
+        },
+        {
+          "series": "http_server_request_duration_seconds_count{job=\"infrapulse-api\"}",
+          "values": "0+200x7"
+        },
+        {
+          "series": "http_server_request_duration_seconds_bucket{job=\"infrapulse-api\",le=\"1.0\"}",
+          "values": "0+200x7"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d2_panel_10",
+          "eval_time": "7d",
+          "exp_samples": []
+        },
+        {
+          "expr": "d2_panel_11",
+          "eval_time": "7d",
+          "exp_samples": []
+        },
+        {
+          "expr": "d2_panel_14",
+          "eval_time": "7d",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d2_panel_14\",instance=\"api:9000\",job=\"infrapulse-api\"}",
+              "value": 7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "absent scrape series",
+      "interval": "1d",
+      "input_series": [
+        {
+          "series": "http_server_requests_total{job=\"infrapulse-api\",status_code=\"200\"}",
+          "values": "0+200x7"
+        },
+        {
+          "series": "http_server_request_duration_seconds_count{job=\"infrapulse-api\"}",
+          "values": "0+200x7"
+        },
+        {
+          "series": "http_server_request_duration_seconds_bucket{job=\"infrapulse-api\",le=\"1.0\"}",
+          "values": "0+200x7"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d2_panel_10",
+          "eval_time": "7d",
+          "exp_samples": []
+        },
+        {
+          "expr": "d2_panel_11",
+          "eval_time": "7d",
+          "exp_samples": []
+        }
+      ]
+    },
+    {
+      "name": "counter reset with enough volume computes both ratios and detects misses",
+      "interval": "1d",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-api\",instance=\"api:9000\"}",
+          "values": "1+0x7"
+        },
+        {
+          "series": "http_server_requests_total{job=\"infrapulse-api\",status_code=\"200\"}",
+          "values": "0 200 400 100 300 500 700 900"
+        },
+        {
+          "series": "http_server_requests_total{job=\"infrapulse-api\",status_code=\"500\"}",
+          "values": "0+1x7"
+        },
+        {
+          "series": "http_server_request_duration_seconds_count{job=\"infrapulse-api\"}",
+          "values": "0 200 400 100 300 500 700 900"
+        },
+        {
+          "series": "http_server_request_duration_seconds_bucket{job=\"infrapulse-api\",le=\"1.0\"}",
+          "values": "0 190 380 90 280 470 660 850"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d2_panel_9",
+          "eval_time": "7d",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d2_panel_9\"}",
+              "value": 1290.3333333333335
+            }
+          ]
+        },
+        {
+          "expr": "d2_panel_10",
+          "eval_time": "7d",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d2_panel_10\"}",
+              "value": 0.9945750452079566
+            }
+          ]
+        },
+        {
+          "expr": "d2_panel_11",
+          "eval_time": "7d",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d2_panel_11\"}",
+              "value": 0.9454545454545454
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4xx and probe-like functional GET remain eligible",
+      "interval": "1d",
+      "input_series": [
+        {
+          "series": "up{job=\"infrapulse-api\",instance=\"api:9000\"}",
+          "values": "1+0x7"
+        },
+        {
+          "series": "http_server_requests_total{job=\"infrapulse-api\",status_code=\"429\",route=\"/api/v1/services\"}",
+          "values": "0+100x7"
+        },
+        {
+          "series": "http_server_requests_total{job=\"infrapulse-api\",status_code=\"200\",route=\"/api/v1/services\",method=\"GET\"}",
+          "values": "0+100x7"
+        },
+        {
+          "series": "http_server_request_duration_seconds_count{job=\"infrapulse-api\"}",
+          "values": "0+200x7"
+        },
+        {
+          "series": "http_server_request_duration_seconds_bucket{job=\"infrapulse-api\",le=\"1.0\"}",
+          "values": "0+200x7"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "d2_panel_10",
+          "eval_time": "7d",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d2_panel_10\"}",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "expr": "d2_panel_11",
+          "eval_time": "7d",
+          "exp_samples": [
+            {
+              "labels": "{__name__=\"d2_panel_11\"}",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

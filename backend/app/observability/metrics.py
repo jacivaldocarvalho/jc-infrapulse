@@ -5,6 +5,7 @@ import socket
 import time
 from socketserver import ThreadingMixIn
 from threading import Thread
+from typing import Protocol
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, make_wsgi_app
@@ -43,6 +44,17 @@ class Metrics:
             "infrapulse_checks_total",
             "Completed checker outcomes before persistence",
             ("status",),
+            registry=self.registry,
+        )
+        self.started_tasks = Counter(
+            "infrapulse_check_tasks_started_total",
+            "Checks started after confirming an active service, before invoking the checker",
+            registry=self.registry,
+        )
+        self.check_start_delay = Histogram(
+            "infrapulse_check_start_delay_seconds",
+            "Observed delay from last persisted check plus current interval to check start",
+            buckets=(0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 86400),
             registry=self.registry,
         )
         self.check_duration = Histogram(
@@ -154,7 +166,7 @@ class OwnedHTTPServer(ThreadingMixIn, WSGIServer):
 
 
 class MetricsServer:
-    def __init__(self, metrics: Metrics, host: str, port: int) -> None:
+    def __init__(self, metrics: "RegistryOwner", host: str, port: int) -> None:
         self.metrics, self.host, self.port = metrics, host, port
         self.server: WSGIServer | None = None
         self.thread: Thread | None = None
@@ -185,3 +197,7 @@ class MetricsServer:
             await asyncio.to_thread(self.server.server_close)
         if self.thread is not None:
             await asyncio.to_thread(self.thread.join, 2)
+
+
+class RegistryOwner(Protocol):
+    registry: CollectorRegistry

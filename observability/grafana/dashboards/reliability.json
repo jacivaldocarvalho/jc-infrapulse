@@ -21,13 +21,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Aggregate operational samples only. Per-service persisted history and availability remain in PostgreSQL via the REST API. No service_id or URL labels. No data is not 0% availability."
+        "content": "Destination outcomes are sampled observations, not platform availability. UP share uses completed checker outcomes before persistence; persisted counts are separate diagnostics. Internal scheduler errors indicate platform problems. Worker scrape failure or missing telemetry leaves outcomes unknown. Zero active services is not success. No data is not 0% availability. Timeliness and persistence SLIs remain unevaluable; API SLO targets remain provisional with no baseline. No service_id or URL labels."
       }
     },
     {
       "id": 1,
       "type": "timeseries",
-      "title": "Aggregate UP fraction (sample based)",
+      "title": "Destination UP share (observed checks)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -54,7 +54,7 @@
     {
       "id": 2,
       "type": "timeseries",
-      "title": "Persisted results",
+      "title": "Confirmed persisted results by destination status",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -81,7 +81,7 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "Technical failures",
+      "title": "Destination check errors (observed)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -103,12 +103,13 @@
           "expr": "sum by(status)(rate(infrapulse_checks_total{job=\"infrapulse-worker\",status!~\"UP|DOWN\"}[$__rate_interval]))",
           "legendFormat": "{{route}}{{status}}{{stage}}{{job}}"
         }
-      ]
+      ],
+      "description": "DNS, TLS, timeout, connection, and HTTP errors are destination observations; they do not by themselves establish platform failure."
     },
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Active services",
+      "title": "Active services (-1 means not sampled)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -129,6 +130,183 @@
           "refId": "A",
           "expr": "infrapulse_active_services{job=\"infrapulse-worker\"}",
           "legendFormat": "{{route}}{{status}}{{stage}}{{job}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "id": 5,
+      "title": "Worker internal errors",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(stage)(increase(infrapulse_scheduler_errors_total{job=\"infrapulse-worker\"}[$__rate_interval]))",
+          "legendFormat": "{{stage}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "id": 6,
+      "title": "Worker metrics scrape available",
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"infrapulse-worker\"}",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 200,
+      "type": "text",
+      "title": "Functional API probe \u2014 diagnostic only",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "The optional sre-probe profile is off by default. Probe exporter up=0 means the exporter is unreachable; it cannot distinguish an intentionally disabled profile from a failed probe process and is not an API failure. Executed unsuccessful attempts are observed failures of this fixed functional request. No attempts, a stopped probe, or missing scrape data leave the functional outcome unknown. Timestamp panels are blank before the first recorded attempt or success. This in-memory probe has no durable expected-attempt schedule: these panels do not define a functional availability SLI or SLO. Synthetic GETs enter the provisional API request SLO denominators while the probe runs."
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Probe exporter scrape (0=unreachable; profile may be off)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"infrapulse-functional-probe\"}",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Executed probe attempts by outcome (rolling 10m)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 31,
+        "w": 16,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(outcome)(increase(infrapulse_functional_probe_attempts_total{job=\"infrapulse-functional-probe\"}[10m]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Last completed probe attempt",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 12,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeAsIso"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(infrapulse_functional_probe_last_attempt_timestamp_seconds{job=\"infrapulse-functional-probe\"} > 0) * 1000",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Last successful probe attempt",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 38,
+        "w": 12,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeAsIso"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(infrapulse_functional_probe_last_success_timestamp_seconds{job=\"infrapulse-functional-probe\"} > 0) * 1000",
+          "legendFormat": "{{instance}}"
         }
       ]
     }

@@ -20,7 +20,74 @@ from integration_support import (
 logger = logging.getLogger("infrapulse.integration")
 
 
-def run_case(project: IntegrationProject, case: str, label: str, results: Path) -> None:
+def validate_api_slo_panel_queries() -> None:
+    dashboard = json.loads(
+        (ROOT / "observability/grafana/dashboards/api.json").read_text()
+    )
+    test_rules = json.loads(
+        (ROOT / "observability/tests/api-slo.rules.yaml").read_text()
+    )
+    actual = {
+        f"d2_panel_{panel['id']}": panel["targets"][0]["expr"]
+        for panel in dashboard["panels"]
+        if panel["id"] in {9, 10, 11, 12, 13, 14}
+    }
+    expected = {
+        rule["record"]: rule["expr"] for rule in test_rules["groups"][0]["rules"]
+    }
+    if actual != expected or len(actual) != 6:
+        raise ValueError("D2 dashboard queries differ from promtool test rules")
+
+
+def validate_probe_panel_queries() -> None:
+    dashboard = json.loads(
+        (ROOT / "observability/grafana/dashboards/reliability.json").read_text()
+    )
+    test_rules = json.loads(
+        (ROOT / "observability/tests/probe-panels.rules.yaml").read_text()
+    )
+    actual = {
+        f"d3_panel_{panel['id']}": panel["targets"][0]["expr"]
+        for panel in dashboard["panels"]
+        if panel["id"] in {7, 8, 9, 10}
+    }
+    expected = {
+        rule["record"]: rule["expr"] for rule in test_rules["groups"][0]["rules"]
+    }
+    if actual != expected or len(actual) != 4:
+        raise ValueError("D3 dashboard queries differ from promtool test rules")
+
+
+def validate_worker_panel_queries() -> None:
+    dashboard = json.loads(
+        (ROOT / "observability/grafana/dashboards/worker.json").read_text()
+    )
+    test_rules = json.loads(
+        (ROOT / "observability/tests/worker-panels.rules.yaml").read_text()
+    )
+    panel_ids = {5, 9, 10, 11, 12, 13, 14, 15}
+    actual = {
+        f"d4_panel_{panel['id']}": panel["targets"][0]["expr"].replace(
+            "$__rate_interval", "5m"
+        )
+        for panel in dashboard["panels"]
+        if panel["id"] in panel_ids
+    }
+    expected = {
+        rule["record"]: rule["expr"] for rule in test_rules["groups"][0]["rules"]
+    }
+    if actual != expected or len(actual) != len(panel_ids):
+        raise ValueError("D4 dashboard queries differ from promtool test rules")
+
+
+def run_case(
+    project: IntegrationProject,
+    case: str,
+    label: str,
+    results: Path,
+    *,
+    baseline: float | None = None,
+) -> None:
     container = f"{project.name}-{label}"
     primary_error: Exception | None = None
     try:
@@ -33,6 +100,11 @@ def run_case(project: IntegrationProject, case: str, label: str, results: Path) 
                 "--no-deps",
                 "-e",
                 f"INFRAPULSE_COLLECTOR_OUTAGE={int(label == 'outage')}",
+                *(
+                    ["-e", f"INFRAPULSE_PROBE_BASELINE={baseline}"]
+                    if baseline is not None
+                    else []
+                ),
                 "observability-tests",
                 "pytest",
                 "-v",
@@ -70,6 +142,33 @@ def run_case(project: IntegrationProject, case: str, label: str, results: Path) 
     assert len(list(tree.getroot().iter("testcase"))) == 1
     assert not any(
         list(tree.getroot().iter(tag)) for tag in ("failure", "error", "skipped")
+    )
+
+
+def probe_count(project: IntegrationProject, outcome: str) -> float:
+    code = (
+        "import httpx\n"
+        "with httpx.Client(timeout=5, trust_env=False) as client:\n"
+        " response=client.get('http://prometheus:9090/api/v1/query', "
+        f"params={{'query':'infrapulse_functional_probe_attempts_total{{outcome=\"{outcome}\"}}'}})\n"
+        " response.raise_for_status()\n"
+        " result=response.json()['data']['result']\n"
+        " print(result[0]['value'][1] if result else '0')\n"
+    )
+    return float(
+        project.run(
+            [
+                *project.compose,
+                "run",
+                "--rm",
+                "--no-deps",
+                "observability-tests",
+                "python",
+                "-c",
+                code,
+            ],
+            capture=True,
+        ).strip()
     )
 
 
@@ -125,6 +224,9 @@ def main() -> None:
     if args.cleanup:
         project.cleanup()
         return
+    validate_api_slo_panel_queries()
+    validate_probe_panel_queries()
+    validate_worker_panel_queries()
     results = Path(
         os.environ.get(
             "OBSERVABILITY_RESULTS_DIR",
@@ -133,7 +235,32 @@ def main() -> None:
     )
     results.mkdir(parents=True, exist_ok=True)
     with project:
+        base_compose = [
+            "docker",
+            "compose",
+            "--env-file",
+            "/dev/null",
+            "-p",
+            project.name,
+            "-f",
+            "compose.yaml",
+        ]
+        default_services = project.run(
+            [*base_compose, "config", "--services"], capture=True
+        )
+        enabled_services = project.run(
+            [*base_compose, "--profile", "sre-probe", "config", "--services"],
+            capture=True,
+        )
+        assert "functional-probe" not in default_services.splitlines()
+        assert "functional-probe" in enabled_services.splitlines()
         project.run([*project.compose, "config", "--quiet"])
+        integration_config = json.loads(
+            project.run([*project.compose, "config", "--format", "json"], capture=True)
+        )
+        probe_config = integration_config["services"]["functional-probe"]
+        assert probe_config.get("profiles", []) == []
+        assert probe_config["environment"]["FUNCTIONAL_PROBE_INTERVAL_SECONDS"] == "30"
         project.run(
             [
                 *project.compose,
@@ -160,6 +287,31 @@ def main() -> None:
                 "prometheus",
                 "/bin/promtool",
                 ["test", "rules", "/tests/rules.test.yaml"],
+            ),
+            (
+                "prometheus",
+                "/bin/promtool",
+                ["test", "rules", "/tests/api-slo.test.yaml"],
+            ),
+            (
+                "prometheus",
+                "/bin/promtool",
+                ["test", "rules", "/tests/probe-panels.test.yaml"],
+            ),
+            (
+                "prometheus",
+                "/bin/promtool",
+                ["test", "rules", "/tests/worker-panels.test.yaml"],
+            ),
+            (
+                "prometheus",
+                "/bin/promtool",
+                ["test", "rules", "/tests/backup-alerts.test.yaml"],
+            ),
+            (
+                "prometheus",
+                "/bin/promtool",
+                ["test", "rules", "/tests/backup-thresholds.test.yaml"],
             ),
             (
                 "otel-collector",
@@ -200,6 +352,67 @@ def main() -> None:
             ]
         )
         project.run([*project.compose, "up", "-d", "--wait", "--wait-timeout", "180"])
+        containers = {
+            role: project.run(
+                [*project.compose, "ps", "-q", role], capture=True
+            ).strip()
+            for role in ("api", "worker", "functional-probe")
+        }
+        assert all(containers.values()), "All backend roles must be running"
+        images = {
+            role: project.run(
+                ["docker", "inspect", "--format", "{{.Image}}", container], capture=True
+            ).strip()
+            for role, container in containers.items()
+        }
+        assert len(set(images.values())) == 1, "Backend roles must use one image ID"
+        probe_networks = json.loads(
+            project.run(
+                [
+                    "docker",
+                    "inspect",
+                    "--format",
+                    "{{json .NetworkSettings.Networks}}",
+                    containers["functional-probe"],
+                ],
+                capture=True,
+            )
+        )
+        assert set(probe_networks) == {
+            f"{project.name}_probe_api",
+            f"{project.name}_telemetry",
+        }
+        probe_ports = project.run(
+            [
+                "docker",
+                "inspect",
+                "--format",
+                "{{json .HostConfig.PortBindings}}",
+                containers["functional-probe"],
+            ],
+            capture=True,
+        ).strip()
+        assert probe_ports in ("null", "{}"), "Probe must have no published ports"
+        probe_env = json.loads(
+            project.run(
+                [
+                    "docker",
+                    "inspect",
+                    "--format",
+                    "{{json .Config.Env}}",
+                    containers["functional-probe"],
+                ],
+                capture=True,
+            )
+        )
+        assert "FUNCTIONAL_PROBE_INTERVAL_SECONDS=30" in probe_env
+        assert not any(
+            any(
+                token in item.split("=", 1)[0]
+                for token in ("PASSWORD", "SECRET", "TOKEN", "DATABASE_URL")
+            )
+            for item in probe_env
+        )
         project.run(
             [
                 "python3",
@@ -215,6 +428,22 @@ def main() -> None:
         run_case(project, "test_collector_outage_real_processes", "outage", results)
         project.run([*project.compose, "start", "otel-collector"])
         run_case(project, "test_real_observability_stack", "recovery", results)
+        project.run([*project.compose, "stop", "functional-probe"])
+        run_case(project, "test_probe_telemetry_absent", "probe-absent", results)
+        project.run([*project.compose, "start", "functional-probe"])
+        transport_baseline = probe_count(project, "transport_error")
+        project.run([*project.compose, "stop", "api"])
+        run_case(
+            project,
+            "test_probe_observed_failure[transport_error]",
+            "api-absent",
+            results,
+            baseline=transport_baseline,
+        )
+        project.run([*project.compose, "start", "api"])
+        project.run(
+            [*project.compose, "up", "-d", "--wait", "--wait-timeout", "120", "api"]
+        )
         project.run([*project.compose, "stop", "worker"])
         logs = project.run(
             [*project.compose, "logs", "--no-color", "worker"], capture=True
@@ -225,6 +454,16 @@ def main() -> None:
         project.run(
             [*project.compose, "up", "-d", "--wait", "--wait-timeout", "120", "worker"]
         )
+        http_baseline = probe_count(project, "http_failure")
+        project.run([*project.compose, "stop", "db"])
+        run_case(
+            project,
+            "test_probe_observed_failure[http_failure]",
+            "db-absent",
+            results,
+            baseline=http_baseline,
+        )
+        project.run([*project.compose, "start", "db"])
         print(f"Observability JUnit reports: {results}", flush=True)
 
 

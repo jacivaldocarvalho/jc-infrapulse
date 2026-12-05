@@ -9,10 +9,11 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, func, inspect, select
+from sqlalchemy import Engine, event, func, inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.db.check_repository import active_target
 from app.models.check_result import CheckResult, CheckStatus
 from app.models.service import Service
 
@@ -43,6 +44,47 @@ def test_check_result_persistence_timezone_and_indexes(postgres_engine: Engine) 
         assert result.created_at.utcoffset() == timedelta(0)
     indexes = inspect(postgres_engine).get_indexes("check_results")
     assert any(index["column_names"] == ["service_id", "checked_at", "id"] for index in indexes)
+
+
+def test_active_target_reread_includes_latest_start_in_one_query(postgres_engine: Engine) -> None:
+    identifier = uuid4()
+    older = datetime.now(UTC) - timedelta(minutes=3)
+    latest = older + timedelta(minutes=1)
+    with Session(postgres_engine) as session, session.begin():
+        session.add(Service(id=identifier, name="Reread", url="https://example.com"))
+        session.flush()
+        for checked_at in (older, latest):
+            session.add(
+                CheckResult(
+                    service_id=identifier,
+                    checked_at=checked_at,
+                    status=CheckStatus.UP,
+                    response_time_ms=1,
+                )
+            )
+
+    statements: list[str] = []
+
+    def record_statement(
+        connection: object,
+        cursor: object,
+        statement: str,
+        parameters: object,
+        context: object,
+        executemany: bool,
+    ) -> None:
+        statements.append(statement)
+
+    event.listen(postgres_engine, "before_cursor_execute", record_statement)
+    try:
+        with Session(postgres_engine) as session:
+            target = active_target(session, identifier)
+            assert target is not None
+            assert target.last_checked_at == latest
+            assert target.check_interval_seconds == 60
+        assert len(statements) == 1
+    finally:
+        event.remove(postgres_engine, "before_cursor_execute", record_statement)
 
 
 @pytest.mark.parametrize(

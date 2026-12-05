@@ -1,0 +1,25 @@
+{
+  "groups": [
+    {
+      "name": "probe-panels-test-only",
+      "rules": [
+        {
+          "record": "d3_panel_7",
+          "expr": "up{job=\"infrapulse-functional-probe\"}"
+        },
+        {
+          "record": "d3_panel_8",
+          "expr": "sum by(outcome)(increase(infrapulse_functional_probe_attempts_total{job=\"infrapulse-functional-probe\"}[10m]))"
+        },
+        {
+          "record": "d3_panel_9",
+          "expr": "(infrapulse_functional_probe_last_attempt_timestamp_seconds{job=\"infrapulse-functional-probe\"} > 0) * 1000"
+        },
+        {
+          "record": "d3_panel_10",
+          "expr": "(infrapulse_functional_probe_last_success_timestamp_seconds{job=\"infrapulse-functional-probe\"} > 0) * 1000"
+        }
+      ]
+    }
+  ]
+}

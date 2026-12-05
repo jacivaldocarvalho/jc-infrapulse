@@ -1,0 +1,41 @@
+{
+  "groups": [
+    {
+      "name": "worker-panels-test-only",
+      "rules": [
+        {
+          "record": "d4_panel_5",
+          "expr": "sum by(stage)(increase(infrapulse_scheduler_errors_total{job=\"infrapulse-worker\"}[5m]))"
+        },
+        {
+          "record": "d4_panel_9",
+          "expr": "infrapulse_active_services{job=\"infrapulse-worker\"}"
+        },
+        {
+          "record": "d4_panel_10",
+          "expr": "sum(increase(infrapulse_check_tasks_started_total{job=\"infrapulse-worker\"}[10m]))"
+        },
+        {
+          "record": "d4_panel_11",
+          "expr": "histogram_quantile(0.95, sum by(le)(rate(infrapulse_check_start_delay_seconds_bucket{job=\"infrapulse-worker\"}[5m])))"
+        },
+        {
+          "record": "d4_panel_12",
+          "expr": "infrapulse_checks_in_flight{job=\"infrapulse-worker\"} / infrapulse_worker_capacity{job=\"infrapulse-worker\"}"
+        },
+        {
+          "record": "d4_panel_13",
+          "expr": "sum(increase(infrapulse_scheduler_cycles_total{job=\"infrapulse-worker\",outcome=\"saturated\"}[10m]))"
+        },
+        {
+          "record": "d4_panel_14",
+          "expr": "sum by(status)(increase(infrapulse_check_results_persisted_total{job=\"infrapulse-worker\"}[10m]))"
+        },
+        {
+          "record": "d4_panel_15",
+          "expr": "sum(increase(infrapulse_check_results_discarded_total{job=\"infrapulse-worker\"}[10m]))"
+        }
+      ]
+    }
+  ]
+}
