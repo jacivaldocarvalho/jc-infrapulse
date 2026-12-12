@@ -69,6 +69,8 @@ class DisposableRestoreTests(unittest.TestCase):
         source = f"{cluster}-source"
         target = f"{cluster}-target"
         password = secrets.token_hex(24)
+        run_id = os.environ.get("INFRAPULSE_RECOVERY_TEST_RUN")
+        labels = ["--label", f"infrapulse.recovery-test={run_id}"] if run_id else []
         started: list[str] = []
         try:
             for name, database in ((source, "source_test"), (target, "restore_test")):
@@ -83,6 +85,7 @@ class DisposableRestoreTests(unittest.TestCase):
                         "run",
                         "--detach",
                         "--rm",
+                        *labels,
                         "--name",
                         name,
                         "--tmpfs",
