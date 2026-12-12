@@ -79,3 +79,4 @@ These names are specific to InfraPulse. Historical filenames are preserved for t
 | [Sprint 06 F3C.4 evidence draft](history/sprints/sprint06-phase-f3c4-evidence-draft.md) | F3C.4.3 and F3C.4.4 evidence preparation. |
 | [Sprint 07 report](history/sprints/sprint07-report.md) | Reliability, observability, partial recovery and retention, runbooks, validation evidence, and remaining operational gaps. |
 | [Sprint 08 phase A report](history/sprints/sprint08-phase-a-report.md) | Main branch protection, API evidence, administrative rollback, and the Phase B plan. |
+| [Sprint 08 closeout](history/sprints/sprint08-report.md) | Phase A–E commits, evidence, acceptance criteria, and remaining work. |
