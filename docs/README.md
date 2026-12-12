@@ -38,6 +38,7 @@ Start with the [architecture overview](architecture.md) for the system boundarie
 | [Essential operations runbooks](operations/runbooks.md) | Phase F triage, alert, scheduler, backup, isolated restore, retention, escalation, and recovery procedures. |
 | [Operational ownership and response](operations/ownership-and-response.md) | Proposed responsibilities, escalation, and vulnerability triage. |
 | [External backup design](operations/external-backup-design.md) | Sprint 08 Phase C proposal for independent verification and recovery. |
+| [Telemetry coverage diagnosis](operations/telemetry-coverage.md) | Sprint 08 Phase D inventory, evidence boundaries, and priorities. |
 | [Frontend dashboard](operations/frontend.md) | Frontend development, API contracts, and dashboard behavior. |
 
 ## Documentation naming conventions
