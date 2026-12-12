@@ -39,6 +39,7 @@ Start with the [architecture overview](architecture.md) for the system boundarie
 | [Operational ownership and response](operations/ownership-and-response.md) | Proposed responsibilities, escalation, and vulnerability triage. |
 | [External backup design](operations/external-backup-design.md) | Sprint 08 Phase C proposal for independent verification and recovery. |
 | [Telemetry coverage diagnosis](operations/telemetry-coverage.md) | Sprint 08 Phase D inventory, evidence boundaries, and priorities. |
+| [Check-result retention assessment](operations/check-result-retention-design.md) | Sprint 08 Phase E sizing, index trade-offs, and approval criteria. |
 | [Frontend dashboard](operations/frontend.md) | Frontend development, API contracts, and dashboard behavior. |
 
 ## Documentation naming conventions
