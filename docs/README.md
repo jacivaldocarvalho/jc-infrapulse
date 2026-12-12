@@ -36,6 +36,10 @@ Start with the [architecture overview](architecture.md) for the system boundarie
 | [Operational reliability contract](operations/reliability-contract.md) | Platform SLIs, provisional API SLOs, budgets, missing-data rules, and Sprint 07 phase D closure. |
 | [Retention and recovery policy](operations/retention-and-recovery.md) | Partial Sprint 07 phase E closure: provisional retention, simulated backup, isolated recovery, and E4 sizing evidence. |
 | [Essential operations runbooks](operations/runbooks.md) | Phase F triage, alert, scheduler, backup, isolated restore, retention, escalation, and recovery procedures. |
+| [Operational ownership and response](operations/ownership-and-response.md) | Proposed responsibilities, escalation, and vulnerability triage. |
+| [External backup design](operations/external-backup-design.md) | Sprint 08 Phase C proposal for independent verification and recovery. |
+| [Telemetry coverage diagnosis](operations/telemetry-coverage.md) | Sprint 08 Phase D inventory, evidence boundaries, and priorities. |
+| [Check-result retention assessment](operations/check-result-retention-design.md) | Sprint 08 Phase E sizing, index trade-offs, and approval criteria. |
 | [Frontend dashboard](operations/frontend.md) | Frontend development, API contracts, and dashboard behavior. |
 
 ## Documentation naming conventions
@@ -74,3 +78,5 @@ These names are specific to InfraPulse. Historical filenames are preserved for t
 | [Sprint 06 F3C.4.2D](history/sprints/sprint06-phase-f3c4-2d.md) | Preliminary OCI package reconciliation. |
 | [Sprint 06 F3C.4 evidence draft](history/sprints/sprint06-phase-f3c4-evidence-draft.md) | F3C.4.3 and F3C.4.4 evidence preparation. |
 | [Sprint 07 report](history/sprints/sprint07-report.md) | Reliability, observability, partial recovery and retention, runbooks, validation evidence, and remaining operational gaps. |
+| [Sprint 08 phase A report](history/sprints/sprint08-phase-a-report.md) | Main branch protection, API evidence, administrative rollback, and the Phase B plan. |
+| [Sprint 08 closeout](history/sprints/sprint08-report.md) | Phase A–E commits, evidence, acceptance criteria, and remaining work. |
