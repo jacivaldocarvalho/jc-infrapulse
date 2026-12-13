@@ -324,8 +324,19 @@ jobs:
       - name: Install PostgreSQL 17 client and GnuPG
         timeout-minutes: 4
         run: |
+          key="$RUNNER_TEMP/postgresql-apt.asc"
+          curl --fail --silent --show-error --location --proto '=https' \
+            --max-time 30 --output "$key" https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          fingerprints=$(gpg --batch --with-colons --show-keys "$key" |
+            awk -F: '$1 == "pub" { primary = 1 } $1 == "fpr" && primary { print $10; primary = 0 }')
+          test "$fingerprints" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 "$key" /usr/share/keyrings/infrapulse-pgdg.asc
+          printf '%s\n' \
+            'deb [signed-by=/usr/share/keyrings/infrapulse-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' |
+            sudo tee /etc/apt/sources.list.d/infrapulse-pgdg.list >/dev/null
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends postgresql-client-17 gnupg
+          /usr/lib/postgresql/17/bin/pg_restore --version
           printf '%s\n' /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: Verify simulated capture, recovery, and retention
         working-directory: .
