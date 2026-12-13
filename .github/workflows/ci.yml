@@ -89,6 +89,7 @@ jobs:
             tests/test_scheduler.py \
             tests/test_monitoring_api.py \
             tests/test_observability.py \
+            ../scripts/test_evaluate_api_slos.py \
             --junitxml=test-results/backend-unit.xml
       - name: Upload unit test report
         if: ${{ always() }}
