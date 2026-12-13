@@ -303,6 +303,7 @@ class WorkflowPolicyTests(unittest.TestCase):
             "frontend-tests",
             "frontend-build",
             "backend-postgres",
+            "backup-recovery",
             "playwright-e2e",
             "observability-integration",
             "docker-build",

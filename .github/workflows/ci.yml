@@ -89,6 +89,7 @@ jobs:
             tests/test_scheduler.py \
             tests/test_monitoring_api.py \
             tests/test_observability.py \
+            ../scripts/test_evaluate_api_slos.py \
             --junitxml=test-results/backend-unit.xml
       - name: Upload unit test report
         if: ${{ always() }}
@@ -299,6 +300,65 @@ jobs:
         if: ${{ always() && steps.postgres-isolation.outputs.ready == 'true' }}
         timeout-minutes: 2
         run: docker compose --env-file /dev/null -f compose.test.yaml -p "$POSTGRES_TEST_PROJECT" down --volumes --remove-orphans --timeout 30
+
+  backup-recovery:
+    name: backup-recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      INFRAPULSE_RECOVERY_TEST_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Check out repository
+        timeout-minutes: 2
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        timeout-minutes: 2
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Install locked backend and development dependencies
+        timeout-minutes: 4
+        run: bash install-locked.sh dev --editable
+      - name: Install PostgreSQL 17 client and GnuPG
+        timeout-minutes: 4
+        run: |
+          key="$RUNNER_TEMP/postgresql-apt.asc"
+          curl --fail --silent --show-error --location --proto '=https' \
+            --max-time 30 --output "$key" https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          fingerprints=$(gpg --batch --with-colons --show-keys "$key" |
+            awk -F: '$1 == "pub" { primary = 1 } $1 == "fpr" && primary { print $10; primary = 0 }')
+          test "$fingerprints" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 "$key" /usr/share/keyrings/infrapulse-pgdg.asc
+          printf '%s\n' \
+            'deb [signed-by=/usr/share/keyrings/infrapulse-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' |
+            sudo tee /etc/apt/sources.list.d/infrapulse-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-17 gnupg
+          /usr/lib/postgresql/17/bin/pg_restore --version
+          printf '%s\n' /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+      - name: Verify simulated capture, recovery, and retention
+        working-directory: .
+        timeout-minutes: 5
+        env:
+          INFRAPULSE_RUN_BACKUP_INTEGRATION: '1'
+        run: |
+          umask 077
+          python -m pytest -v \
+            scripts/test_backup_external.py \
+            scripts/test_restore_encrypted.py \
+            scripts/test_restore_postgres_integration.py \
+            scripts/test_check_result_retention.py
+      - name: Remove remaining recovery test containers
+        if: ${{ always() }}
+        working-directory: .
+        timeout-minutes: 2
+        run: |
+          containers=$(docker ps -aq --filter "label=infrapulse.recovery-test=$INFRAPULSE_RECOVERY_TEST_RUN")
+          if [[ -n "$containers" ]]; then
+            xargs docker rm --force --volumes <<< "$containers"
+          fi
 
   playwright-e2e:
     name: playwright-e2e
@@ -740,6 +800,7 @@ jobs:
       - frontend-tests
       - frontend-build
       - backend-postgres
+      - backup-recovery
       - playwright-e2e
       - observability-integration
       - docker-build
