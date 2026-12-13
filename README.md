@@ -1,6 +1,6 @@
 # InfraPulse
 
-[![CI](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/workflows/ci.yml)
+[![CI on develop](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/workflows/ci.yml)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](backend/pyproject.toml)
 [![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)](backend/pyproject.toml)
 [![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](compose.yaml)
@@ -10,11 +10,10 @@ InfraPulse is an API reliability and observability platform. It registers HTTP s
 
 ## Project status
 
-| Status | Scope |
-| --- | --- |
-| **Implemented** | Service registration, scheduled HTTP checks, persisted history, reliability views, React dashboard, local observability stack, and CI checks for code, integration, images, and evidence. |
-| **In progress** | Public-facing documentation is being refined; no active deployment milestone is documented. |
-| **Planned** | The roadmap below identifies work needed before a production deployment. |
+InfraPulse supports local development and disposable integration testing. GitHub
+Actions validates code, container images, and synthetic recovery and retention
+scenarios. See the [Sprint 09 closeout](docs/history/sprints/sprint09-report.md)
+for the evidence behind these checks.
 
 ## What it does
 
@@ -56,30 +55,37 @@ The API handles requests and persistence; the worker performs checks independent
 | Observability | Prometheus, OpenTelemetry Collector, Tempo, Grafana, Alertmanager |
 | Development and quality | Docker Compose, pytest, httpx, Ruff, mypy, frontend test tooling |
 
-## Engineering practices
+## CI and security
 
-| Discipline | Evidence in this repository |
-| --- | --- |
-| DevOps | Docker Compose defines the local stack; GitHub Actions validates code, integration, and container images without deploying them. |
-| DevSecOps | Monitoring enforces URL and resolved-address controls; CI validates image builds and generates SBOM and provenance evidence, with a separate informational vulnerability audit. |
-| SRE | Health and readiness endpoints, persisted check history, Prometheus metrics, OpenTelemetry traces, an optional diagnostic functional API probe, and local dashboards support diagnosis. A provisional local [operational reliability contract](docs/operations/reliability-contract.md) defines two API request SLOs; other proposed SLIs have no targets. The probe is off by default and does not establish an evaluable availability SLI ([ADR 0006](docs/adr/0006-diagnostic-functional-api-probe.md)). |
-| Backend | FastAPI separates API requests from the monitoring worker; SQLAlchemy, Alembic, pytest, Ruff, and mypy support persistence and code quality. |
-| Frontend | React and TypeScript provide the dashboard; CI generates API types from the OpenAPI contract and runs frontend quality, unit, build, and browser checks. |
+- `ci-required` aggregates backend, frontend, API contract, PostgreSQL,
+  observability, browser, image, and supply-chain checks. `backup-recovery`
+  verifies simulated encrypted restore through the API and tests the read-only
+  120-day retention cutoff on disposable PostgreSQL 17.
+- The workflow runs on pushes to and pull requests targeting `main` or
+  `develop`. The `main` ruleset requires `ci-required`. The vulnerability
+  audit is informational. Successful eligible branch pushes generate SBOMs
+  and unsigned provenance outside the required gate. Image coverage remains
+  `COVERAGE_PARTIAL`.
+- The monitoring worker validates URLs and resolved addresses before connecting.
+  The diagnostic functional API probe is off by default. The provisional API
+  SLO evaluator uses existing Prometheus metrics and reports incomplete or
+  low-volume windows as inconclusive.
 
-The [architecture](docs/architecture.md) and [CI workflow](.github/workflows/ci.yml) describe these boundaries in detail.
+See the [CI workflow](.github/workflows/ci.yml), [architecture](docs/architecture.md),
+[security policy](SECURITY.md), and [reliability contract](docs/operations/reliability-contract.md).
 
 ## Run locally
 
 Requirements: Docker with Compose v2+. From the repository root:
 
 ```bash
-cp backend/.env.example backend/.env
+test -e backend/.env || cp backend/.env.example backend/.env
 ```
 
 Set distinct local values for `POSTGRES_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` in `backend/.env`. This file is ignored by Git. Then run:
 
 ```bash
-docker compose --env-file backend/.env build api worker
+docker compose --env-file backend/.env build api frontend
 docker compose --env-file backend/.env up -d --wait db
 docker compose --env-file backend/.env run --rm --no-deps api alembic upgrade head
 docker compose --env-file backend/.env up -d --wait
@@ -94,7 +100,7 @@ Open the [API docs](http://127.0.0.1:8000/docs), [dashboard](http://127.0.0.1:80
 For backend development, install the locked development dependencies in a Python 3.12+ environment:
 
 ```bash
-python3 -m venv backend/.venv
+python3.12 -m venv backend/.venv
 PATH="$PWD/backend/.venv/bin:$PATH" bash backend/install-locked.sh dev --editable
 cd backend
 .venv/bin/pytest
@@ -103,28 +109,32 @@ cd backend
 .venv/bin/mypy
 ```
 
-The [CI workflow](.github/workflows/ci.yml) includes additional integration and frontend checks. These commands document how to run checks; this README makes no claim about their current result. See [frontend operations](docs/operations/frontend.md) for its development and test commands.
+The [CI workflow](.github/workflows/ci.yml) includes additional integration and frontend checks. See [frontend operations](docs/operations/frontend.md) for its development and test commands.
 
-## Scope and limitations
+## Operational limits
 
-The Compose configuration is intended for local development, not a hardened public deployment. Authentication and authorization are not implemented. The worker is designed for a single replica. PostgreSQL check history has no automatic retention policy. Alertmanager has no external notification integration by default. Health endpoints, metrics, and dashboards should be exposed only behind controls appropriate to the deployment.
-
-## Production readiness
-
-**Implemented:** health and readiness checks, monitoring history, telemetry, and CI validation provide a foundation for operating and reviewing the application.
-
-No production environment, continuous deployment pipeline, or production readiness sign-off is documented here.
-
-**Planned:** address the deployment, access control, retention, notification, and worker scaling gaps described above before treating the service as production ready.
+- The local Compose stack uses loopback for the API, dashboard, and Grafana.
+  The application has no authentication or authorization. Production hosting,
+  continuous deployment, and production readiness approval remain pending.
+- The worker runs as a single replica. Alertmanager uses a local receiver.
+  Traces are best effort.
+- Check-result retention remains a read-only simulation. Encrypted recovery
+  is tested with synthetic data. `external_backup_valid: false` and the
+  provisional 24-hour RPO and four-hour RTO remain in effect.
+- The two API objectives remain provisional. Representative attainment and
+  effective telemetry retention still need evidence. The diagnostic probe,
+  check timeliness, and result persistence have no evaluable SLO.
 
 ## Roadmap
 
-The following items are **planned**, not delivered commitments:
-
-- **Observability and reliability:** validate the provisional API objectives against a baseline, instrument check timeliness and persistence before setting their targets, and evaluate retention and recovery requirements.
-- **Deployment automation:** design a controlled deployment pipeline with verification and rollback steps.
-- **Security:** add authentication and authorization, review public exposure, and define an operational vulnerability response process.
-- **Future deployment:** assess an appropriate hosting model and infrastructure automation after production requirements are defined; no Kubernetes deployment is currently provided.
+- Collect a representative seven-day API baseline and measure scrape
+  continuity, cardinality, and effective telemetry retention.
+- Agree operational ownership, off-host backup storage, and key custody,
+  then verify recovery independently and measure RPO and RTO.
+- Use representative PostgreSQL workloads to evaluate retention costs and
+  review a migration and purge proposal before permitting data changes.
+- Define access control, hosting, deployment verification, rollback, and
+  operational notification requirements before a production deployment.
 
 ## Documentation
 
@@ -143,8 +153,6 @@ The following items are **planned**, not delivered commitments:
 - [Changelog](CHANGELOG.md): changes recorded from Git history.
 - [EditorConfig](.editorconfig): shared basic editor settings.
 - [Pull request template](.github/PULL_REQUEST_TEMPLATE.md): prompts for change summaries and verification.
-
-The MIT license is described below.
 
 ## License
 

@@ -71,6 +71,7 @@ flowchart LR
     FrontendContract["frontend-quality and frontend-build"]
     FrontendTests["frontend-tests"]
     Integration["backend-postgres, playwright-e2e, and observability-integration"]
+    Recovery["backup-recovery: simulated restore and retention"]
     Security["security-foundations: supply chain, secrets, and OCI regressions"]
     Images["docker-build: build, inspect, and smoke images"]
     Required["ci-required: blocking aggregate"]
@@ -85,6 +86,7 @@ flowchart LR
     Source --> Quality
     Source --> FrontendTests
     Source --> Integration
+    Source --> Recovery
     Source --> Security
     Contract --> FrontendContract
     Contract --> Images
@@ -93,6 +95,7 @@ flowchart LR
     FrontendContract --> Required
     FrontendTests --> Required
     Integration --> Required
+    Recovery --> Required
     Security --> Required
     Images --> Required
     Images --> Audit
