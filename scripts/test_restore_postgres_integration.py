@@ -5,6 +5,7 @@ import json
 import os
 import secrets
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -149,7 +150,7 @@ class DisposableRestoreTests(unittest.TestCase):
                     POSTGRES_PASSWORD=password,
                 )
                 subprocess.run(
-                    [str(ROOT / "backend/.venv/bin/alembic"), "upgrade", "head"],
+                    [sys.executable, "-m", "alembic", "upgrade", "head"],
                     cwd=ROOT / "backend",
                     env=env,
                     stdout=subprocess.DEVNULL,
