@@ -79,6 +79,8 @@ class DisposableRetentionTests(unittest.TestCase):
     def test_boundaries_ties_snapshot_concurrency_and_no_mutation(self) -> None:
         name = f"infrapulse-e41-{secrets.token_hex(6)}"
         password = secrets.token_hex(24)
+        run_id = os.environ.get("INFRAPULSE_RECOVERY_TEST_RUN")
+        labels = ["--label", f"infrapulse.recovery-test={run_id}"] if run_id else []
         environment = os.environ | {
             "POSTGRES_PASSWORD": password,
             "POSTGRES_USER": "retention_test",
@@ -90,6 +92,7 @@ class DisposableRetentionTests(unittest.TestCase):
                 "run",
                 "--detach",
                 "--rm",
+                *labels,
                 "--name",
                 name,
                 "--tmpfs",
@@ -153,7 +156,7 @@ class DisposableRetentionTests(unittest.TestCase):
                 evaluation = datetime.now(UTC) - timedelta(seconds=2)
                 cutoff = evaluation - timedelta(days=120)
                 service_ids = [UUID(int=value) for value in range(1, 7)]
-                result_ids = [UUID(int=value) for value in range(101, 108)]
+                result_ids = [UUID(int=value) for value in range(101, 109)]
                 with connect() as setup:
                     setup.execute(
                         "CREATE TABLE services (id uuid PRIMARY KEY, name text NOT NULL); "
@@ -219,8 +222,14 @@ class DisposableRetentionTests(unittest.TestCase):
                             (
                                 result_ids[0],
                                 service_ids[0],
-                                cutoff - timedelta(seconds=1),
+                                cutoff - timedelta(microseconds=1),
                                 "old",
+                            ),
+                            (
+                                result_ids[7],
+                                service_ids[0],
+                                cutoff + timedelta(microseconds=1),
+                                "after-boundary",
                             ),
                             (
                                 result_ids[2],
@@ -248,7 +257,7 @@ class DisposableRetentionTests(unittest.TestCase):
                             ),
                         ],
                     )
-                before = self._fingerprint(connect)
+                before = self._snapshot(connect)
                 result = simulate_retention(
                     passfile,
                     database="retention_test",
@@ -263,23 +272,26 @@ class DisposableRetentionTests(unittest.TestCase):
                 self.assertFalse(result["retention_compliance_evaluated"])
                 self.assertTrue(result["transaction_read_only"])
                 self.assertEqual(result["transaction_isolation"], "repeatable read")
-                self.assertEqual(result["total_rows"], 6)
+                self.assertEqual(
+                    result["cutoff_at_utc"], cutoff.isoformat().replace("+00:00", "Z")
+                )
+                self.assertEqual(result["total_rows"], 7)
                 self.assertEqual(result["old_rows"], 4)
                 self.assertEqual(result["candidate_rows"], 2)
                 self.assertEqual(result["protected_old_anchor_rows"], 2)
-                self.assertEqual(result["recent_retained_rows"], 2)
-                self.assertEqual(result["retained_rows"], 4)
+                self.assertEqual(result["recent_retained_rows"], 3)
+                self.assertEqual(result["retained_rows"], 5)
                 self.assertEqual(result["future_rows"], 1)
                 self.assertEqual(result["services_total"], 6)
                 self.assertEqual(result["services_with_results"], 4)
                 estimate = result["estimated_candidate_logical_bytes"]
                 assert isinstance(estimate, int)
                 self.assertGreater(estimate, 0)
-                self.assertEqual(self._fingerprint(connect), before)
+                self.assertEqual(self._snapshot(connect), before)
 
                 with connect() as unprotected, self.assertRaises(ValueError):
                     classify_snapshot(unprotected, evaluation)
-                self.assertEqual(self._fingerprint(connect), before)
+                self.assertEqual(self._snapshot(connect), before)
 
                 with (
                     connect() as invalid_clock,
@@ -292,7 +304,7 @@ class DisposableRetentionTests(unittest.TestCase):
                     classify_snapshot(
                         invalid_clock, datetime.now(UTC) + timedelta(days=1)
                     )
-                self.assertEqual(self._fingerprint(connect), before)
+                self.assertEqual(self._snapshot(connect), before)
 
                 with (
                     connect() as preview,
@@ -326,7 +338,22 @@ class DisposableRetentionTests(unittest.TestCase):
                             {"cutoff": cutoff},
                         )
                         candidates = [row[0] for row in cursor.fetchall()]
+                        cursor.execute(
+                            _CLASSIFICATION
+                            + "SELECT id FROM ranked WHERE latest_rank = 1 ORDER BY id",
+                            {"cutoff": cutoff},
+                        )
+                        anchors = [row[0] for row in cursor.fetchall()]
                     self.assertEqual(candidates, [result_ids[0], result_ids[2]])
+                    self.assertEqual(
+                        anchors, [result_ids[index] for index in (3, 4, 5, 7)]
+                    )
+                after_writer = self._snapshot(connect)
+                self.assertEqual(after_writer[0], before[0])
+                self.assertEqual(
+                    [row for row in after_writer[1] if row[0] != result_ids[6]],
+                    before[1],
+                )
                 after_concurrency = simulate_retention(
                     passfile,
                     database="retention_test",
@@ -336,8 +363,9 @@ class DisposableRetentionTests(unittest.TestCase):
                     evaluation_at=evaluation,
                     disposable_test_data=True,
                 )
-                self.assertEqual(after_concurrency["total_rows"], 7)
+                self.assertEqual(after_concurrency["total_rows"], 8)
                 self.assertEqual(after_concurrency["services_with_results"], 5)
+                self.assertEqual(self._snapshot(connect), after_writer)
         finally:
             subprocess.run(
                 ["docker", "stop", name],
@@ -348,15 +376,18 @@ class DisposableRetentionTests(unittest.TestCase):
             )
 
     @staticmethod
-    def _fingerprint(connect: Callable[[], psycopg.Connection[Any]]) -> tuple[int, str]:
+    def _snapshot(
+        connect: Callable[[], psycopg.Connection[Any]],
+    ) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]]]:
         with connect() as connection:
-            row = connection.execute(
-                "SELECT count(*)::bigint, md5(string_agg("
-                "id::text || service_id::text || checked_at::text || status || "
-                "coalesce(error_message, ''), ',' ORDER BY id)) FROM check_results"
-            ).fetchone()
-        assert row is not None and row[1] is not None
-        return int(row[0]), row[1]
+            return (
+                connection.execute(
+                    "SELECT *, xmin::text FROM services ORDER BY id"
+                ).fetchall(),
+                connection.execute(
+                    "SELECT *, xmin::text FROM check_results ORDER BY id"
+                ).fetchall(),
+            )
 
 
 if __name__ == "__main__":

@@ -327,7 +327,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends postgresql-client-17 gnupg
           printf '%s\n' /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
-      - name: Verify simulated capture and recovery
+      - name: Verify simulated capture, recovery, and retention
         working-directory: .
         timeout-minutes: 5
         env:
@@ -337,7 +337,8 @@ jobs:
           python -m pytest -v \
             scripts/test_backup_external.py \
             scripts/test_restore_encrypted.py \
-            scripts/test_restore_postgres_integration.py
+            scripts/test_restore_postgres_integration.py \
+            scripts/test_check_result_retention.py
       - name: Remove remaining recovery test containers
         if: ${{ always() }}
         working-directory: .
