@@ -184,3 +184,11 @@ make lint
 [Documentation index](docs/README.md) · [Reliability contract](docs/operations/reliability-contract.md) ·
 [Frontend guide](docs/operations/frontend.md) · [Security policy](SECURITY.md) ·
 [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
+
+## Author
+
+**Jacivaldo Carvalho**
+
+Telecommunications Engineer | DevOps Engineer | SRE | Networking
+
+[GitHub](https://github.com/jacivaldocarvalho) | [LinkedIn](https://www.linkedin.com/in/jacivaldocarvalho) | [Website](https://www.jacivaldocarvalho.com/)
