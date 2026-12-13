@@ -8,7 +8,9 @@ The pre-change API export showed no rulesets or classic protection on `main`. Af
 
 The local evidence export is in `/tmp/infrapulse-main-rules.cLOk5w`. The baseline is in `before-*.json`, the applied payload in `request.json`, and the verification responses in `after-*.json`. This temporary export is outside version control.
 
-**Phase A is partially closed.** The API confirmed the active configuration. Practical enforcement remains untested for direct pushes, force pushes, deletion, bypass attempts, and merges with missing or failed checks.
+**Phase A is partially closed.** The API confirmed the active configuration. In [PR #33](https://github.com/jacivaldocarvalho/jc-infrapulse/pull/33), GitHub reported `BLOCKED` while `ci-required` had no result and `CLEAN` after the check succeeded from GitHub Actions App `15368`. The PR then merged through the standard path without bypass. Direct pushes, force pushes, deletion, bypass attempts, and rejection after a failed check remain untested.
+
+The [post-merge CI run](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/runs/48918835954) succeeded on `main` at `171e664`.
 
 ### Administrative rollback
 

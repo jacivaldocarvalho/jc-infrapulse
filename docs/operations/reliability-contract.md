@@ -16,6 +16,43 @@ InfraPulse platform reliability concerns API responses, scheduling, persistence,
 
 ## Platform SLIs
 
+C1 evaluates the two provisional API objectives against the existing Compose
+Prometheus without publishing its port. Run from the repository root:
+
+```sh
+docker compose exec -T api python - --url http://prometheus:9090 < scripts/evaluate_api_slos.py
+```
+
+The JSON report includes UTC window endpoints, observed scrape gaps, seven-day
+series counts, observed request counter resets, and each SLO's numerator and
+denominator. Exit codes are 0 when both objectives are met, 1 when at least one
+is violated and both are evaluable, and 2 when either is inconclusive.
+
+The evaluator expects one API target and 40,320 scrapes at the configured
+15-second cadence. Spacing over 22.5 seconds, failed scrapes, and a scrape
+count mismatch make the result inconclusive. Each observed request series
+must align with scrapes from its first appearance through the end of the
+window, with a baseline at the first scrape. A missing
+metric family, inconsistent bucket changes, or disagreement between request
+and histogram counts also makes the result inconclusive.
+
+The 128-series limit bounds evaluator work for the single-target Compose
+stack. At the configured cadence, 128 full-window series amount to 5,160,960
+samples per family. The evaluator requests one extra series to detect
+truncation at the limit and caps each HTTP response at 16 MiB before JSON
+decoding to bound memory use in the API container. Dense families can reach
+the byte limit below the series limit. These are
+resource limits, independent of the SLO targets and any production
+cardinality budget. Exceeding either limit makes the result inconclusive.
+
+Prometheus `increase` adjusts visible counter resets and can extrapolate
+fractional counts. The 1,000-request minimum also applies to observed
+counter increments, so extrapolation alone cannot satisfy it. Requests
+and resets that occur entirely between scrapes
+can escape observation, as can a series that never reaches Prometheus.
+Scrape jitter at the window boundaries can make an otherwise healthy
+window inconclusive. Probe GETs remain eligible when the probe is enabled.
+
 | SLI and status | Formula and source | Eligibility and interpretation |
 | --- | --- | --- |
 | API absence of 5xx — **measurable now; provisional SLO 99.5%** | `1 − sum(increase(http_server_requests_total{job="infrapulse-api",status_code=~"5.."}[7d])) / sum(increase(http_server_requests_total{job="infrapulse-api"}[7d]))`. Seven-day error budget: `floor(0.005 × N)` bad requests. | `N` is all eligible functional requests, including 4xx. Requires complete telemetry and `N ≥ 1,000`; at exactly 1,000 requests the budget is five 5xx responses. |
