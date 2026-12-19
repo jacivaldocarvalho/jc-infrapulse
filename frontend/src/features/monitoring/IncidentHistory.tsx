@@ -1,7 +1,7 @@
 import { Alert, Badge, Button, Group, Paper, Stack, Table, Text, Title } from '@mantine/core';
 import type { Window } from '../../shared/api/client';
 import { ApiError } from '../../shared/api/errors';
-import { dateTime, number } from '../../shared/lib/presentation';
+import { dateTime, formatDuration, number } from '../../shared/lib/presentation';
 import { Empty, ErrorNotice, Loading, Updated } from '../../shared/ui/Feedback';
 import { INCIDENT_LAST_PAGE, INCIDENT_PAGE_SIZE, useIncidents } from './queries';
 
@@ -110,9 +110,13 @@ export function IncidentHistory({
                   </Table.Td>
                   <Table.Td>{dateTime(incident.last_failed_at)}</Table.Td>
                   <Table.Td>{dateTime(incident.recovered_at)}</Table.Td>
-                  <Table.Td>{number(incident.observed_duration_seconds, 's')}</Table.Td>
+                  <Table.Td>{formatDuration(incident.observed_duration_seconds * 1000)}</Table.Td>
                   <Table.Td>{number(incident.failure_count)}</Table.Td>
-                  <Table.Td>{number(incident.max_gap_seconds, 's')}</Table.Td>
+                  <Table.Td>
+                    {formatDuration(
+                      incident.max_gap_seconds == null ? null : incident.max_gap_seconds * 1000,
+                    )}
+                  </Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>

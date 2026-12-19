@@ -23,7 +23,7 @@ import { IncidentHistory } from '../features/monitoring/IncidentHistory';
 import { PeriodFilter } from '../features/monitoring/PeriodFilter';
 import { recentWindow, validWindow } from '../features/monitoring/windows';
 import type { Window } from '../shared/api/client';
-import { dateTime, number, pageNumber } from '../shared/lib/presentation';
+import { dateTime, formatDuration, number, pageNumber } from '../shared/lib/presentation';
 import { Empty, ErrorNotice, Loading, Updated } from '../shared/ui/Feedback';
 import { StatusBadge } from '../shared/ui/StatusBadge';
 const Charts = lazy(() => import('../features/monitoring/Charts'));
@@ -140,8 +140,8 @@ function Detail({ id }: { id: string }) {
               ↻ Atualizar estado
             </Button>
             <Text size="xs" c="dimmed">
-              Intervalo {service.data.check_interval_seconds} s · timeout{' '}
-              {service.data.timeout_seconds} s
+              Intervalo {formatDuration(service.data.check_interval_seconds * 1000)} · timeout{' '}
+              {formatDuration(service.data.timeout_seconds * 1000)}
             </Text>
           </Stack>
         </Group>
@@ -184,8 +184,8 @@ function Detail({ id }: { id: string }) {
               <SimpleGrid cols={{ base: 1, xs: 2, lg: 4 }}>
                 {[
                   ['Disponibilidade por checks', number(metrics.data.uptime_percentage, '%')],
-                  ['Duração média', number(metrics.data.average_response_time_ms, 'ms')],
-                  ['Duração p95', number(metrics.data.p95_response_time_ms, 'ms')],
+                  ['Duração média', formatDuration(metrics.data.average_response_time_ms)],
+                  ['Duração p95', formatDuration(metrics.data.p95_response_time_ms)],
                   ['Verificações no período', number(metrics.data.total_checks)],
                 ].map(([label, value]) => (
                   <Paper key={label} withBorder p="lg">
@@ -254,7 +254,7 @@ function Detail({ id }: { id: string }) {
                         Histórico de verificações
                       </Title>
                       <Text size="sm" c="dimmed">
-                        Mais recentes primeiro · horários locais · duração em ms
+                        Mais recentes primeiro · horários locais
                       </Text>
                     </div>
                     <Text size="sm">{checks.data?.total ?? '—'} verificações</Text>
@@ -301,7 +301,7 @@ function Detail({ id }: { id: string }) {
                                   )}
                                 </Table.Td>
                                 <Table.Td>{check.http_status_code ?? '—'}</Table.Td>
-                                <Table.Td>{number(check.response_time_ms, 'ms')}</Table.Td>
+                                <Table.Td>{formatDuration(check.response_time_ms)}</Table.Td>
                                 <Table.Td>
                                   <Text size="xs">{check.error_message ?? '—'}</Text>
                                 </Table.Td>

@@ -2,7 +2,7 @@ import '@mantine/charts/styles.css';
 import { LineChart } from '@mantine/charts';
 import { Accordion, Paper, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
 import type { Window } from '../../shared/api/client';
-import { dateTime, number } from '../../shared/lib/presentation';
+import { dateTime, formatDuration, number } from '../../shared/lib/presentation';
 import { Empty, ErrorNotice, Loading } from '../../shared/ui/Feedback';
 import { useSeries } from './queries';
 export default function Charts({ id, window }: { id: string; window: Window }) {
@@ -18,12 +18,7 @@ export default function Charts({ id, window }: { id: string; window: Window }) {
       />
     );
   const data = series.data.map((item) => ({
-    label: new Intl.DateTimeFormat('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(item.start ?? window.start)),
+    start: item.start ?? window.start,
     uptime: item.uptime_percentage,
     average: item.average_response_time_ms,
     p95: item.p95_response_time_ms,
@@ -57,7 +52,11 @@ export default function Charts({ id, window }: { id: string; window: Window }) {
               <LineChart
                 h={240}
                 data={data}
-                dataKey="label"
+                dataKey="start"
+                xAxisProps={{ tickFormatter: (start: string) => dateTime(start, 'compact') }}
+                tooltipProps={{
+                  labelFormatter: (start) => dateTime(typeof start === 'string' ? start : null),
+                }}
                 series={[{ name: 'uptime', color: 'teal.7', label: 'Checks UP (%)' }]}
                 curveType="linear"
                 connectNulls={false}
@@ -68,7 +67,7 @@ export default function Charts({ id, window }: { id: string; window: Window }) {
           </Paper>
           <Paper withBorder p="lg" className="chart-container">
             <Title order={3} size="h5" mb="lg">
-              Duração das verificações (ms)
+              Duração das verificações
             </Title>
             <div
               role="img"
@@ -77,15 +76,19 @@ export default function Charts({ id, window }: { id: string; window: Window }) {
               <LineChart
                 h={240}
                 data={data}
-                dataKey="label"
+                dataKey="start"
+                xAxisProps={{ tickFormatter: (start: string) => dateTime(start, 'compact') }}
+                tooltipProps={{
+                  labelFormatter: (start) => dateTime(typeof start === 'string' ? start : null),
+                }}
                 series={[
-                  { name: 'average', color: 'blue.6', label: 'Média (ms)' },
-                  { name: 'p95', color: 'grape.6', label: 'p95 (ms)' },
+                  { name: 'average', color: 'blue.6', label: 'Média' },
+                  { name: 'p95', color: 'grape.6', label: 'p95' },
                 ]}
                 withLegend
                 curveType="linear"
                 connectNulls={false}
-                valueFormatter={(value) => number(value, 'ms')}
+                valueFormatter={formatDuration}
               />
             </div>
           </Paper>
@@ -124,8 +127,8 @@ export default function Charts({ id, window }: { id: string; window: Window }) {
                       <Table.Td>{dateTime(item.end)}</Table.Td>
                       <Table.Td>{item.total_checks}</Table.Td>
                       <Table.Td>{number(item.uptime_percentage, '%')}</Table.Td>
-                      <Table.Td>{number(item.average_response_time_ms, 'ms')}</Table.Td>
-                      <Table.Td>{number(item.p95_response_time_ms, 'ms')}</Table.Td>
+                      <Table.Td>{formatDuration(item.average_response_time_ms)}</Table.Td>
+                      <Table.Td>{formatDuration(item.p95_response_time_ms)}</Table.Td>
                     </Table.Tr>
                   ))}
                 </Table.Tbody>

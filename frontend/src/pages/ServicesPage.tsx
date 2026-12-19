@@ -15,7 +15,7 @@ import {
 import { Link, useSearchParams } from 'react-router';
 import { useState } from 'react';
 import { useServiceOverview } from '../features/services/queries';
-import { dateTime, pageNumber, stateLabel } from '../shared/lib/presentation';
+import { dateTime, formatDuration, pageNumber, stateLabel } from '../shared/lib/presentation';
 import { Empty, ErrorNotice, Loading, Updated } from '../shared/ui/Feedback';
 import { StatusBadge } from '../shared/ui/StatusBadge';
 import type { ServiceOverview } from '../shared/api/client';
@@ -270,7 +270,7 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
                           {dateTime(service.last_checked_at)}
                         </Text>
                       </Table.Td>
-                      <Table.Td>{service.check_interval_seconds} s</Table.Td>
+                      <Table.Td>{formatDuration(service.check_interval_seconds * 1000)}</Table.Td>
                       <Table.Td>
                         <Group gap={4} wrap="nowrap">
                           <Button

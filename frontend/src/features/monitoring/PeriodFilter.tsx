@@ -1,7 +1,8 @@
 import { Button, Group, Paper, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useState } from 'react';
 import type { Window } from '../../shared/api/client';
-import { localInput, recentWindow, validWindow } from './windows';
+import { localInput } from '../../shared/lib/presentation';
+import { recentWindow, validWindow } from './windows';
 export function PeriodFilter({
   window,
   onChange,

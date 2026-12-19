@@ -60,7 +60,7 @@ Vitest runs rule and component tests with Testing Library and MSW.
   the interface identifies that data as stale.
 - `/status` reports the latest overall check. Metrics and history use an explicit
   `[start, end)` window of at most 90 days. Dates are sent in UTC and displayed
-  in the browser's local time zone, which the labels indicate.
+  in the browser's local time zone with a 24-hour clock and pt-BR formatting.
 - The incident history shares the detail page's selected window and uses a
   separate page number in the URL. It shows observed failure runs, recovery,
   duration, and gaps. A 422 response prompts the user to narrow the window.
@@ -78,7 +78,7 @@ Vitest runs rule and component tests with Testing Library and MSW.
 
 ### Incident history
 
-The table uses local time and seconds for durations and gaps. “Open in the
+The table uses local time and selects ms, s, min, or h for durations and gaps. “Open in the
 period” means no recovery check was recorded before the selected end time.
 A truncated start indicates a prior failure or an unavailable predecessor.
 The first visible failure is the displayed start. Each page has up to 20

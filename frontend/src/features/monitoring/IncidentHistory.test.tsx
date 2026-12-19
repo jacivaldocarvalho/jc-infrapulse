@@ -78,14 +78,14 @@ describe('observed incidents', () => {
     );
     renderPage(<History />);
     const row = await screen.findByRole('row', { name: /Resolvido/ });
-    expect(within(row).getByText('60 s')).toBeVisible();
+    expect(within(row).getByText('1 min')).toBeVisible();
     expect(within(row).getByText('40 s')).toBeVisible();
     expect(within(row).getByText('2')).toBeVisible();
     expect(within(row).getByText('Início truncado')).toBeVisible();
     expect(within(row).getAllByRole('cell')).toHaveLength(7);
     await userEvent.click(screen.getByRole('button', { name: 'Próxima' }));
     const open = await screen.findByRole('row', { name: /Aberto no período/ });
-    expect(within(open).getByText('0 s')).toBeVisible();
+    expect(within(open).getByText('0 ms')).toBeVisible();
     expect(within(open).getAllByText('—')).toHaveLength(2);
     expect(Object.fromEntries(requests[1])).toEqual({ start, end, limit: '20', offset: '20' });
     expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled();

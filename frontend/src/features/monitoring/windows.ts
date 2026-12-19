@@ -21,7 +21,3 @@ export function splitWindow(window: Window, count = 12): Window[] {
     end: new Date(start + (duration * (index + 1)) / buckets).toISOString(),
   }));
 }
-export function localInput(iso: string): string {
-  const date = new Date(iso);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-}

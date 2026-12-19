@@ -77,8 +77,8 @@ test('historical metrics, distinct p95, chart windows and pagination', async ({
   const incidents = page.getByRole('region', { name: 'Incidentes observados', exact: true });
   const incident = incidents.getByRole('row', { name: /Aberto no período/ });
   await expect(incident).toBeVisible();
-  await expect(incident.getByRole('cell', { name: '240 s', exact: true })).toBeVisible();
-  await expect(incident.getByRole('cell', { name: '60 s', exact: true })).toBeVisible();
+  await expect(incident.getByRole('cell', { name: '4 min', exact: true })).toBeVisible();
+  await expect(incident.getByRole('cell', { name: '1 min', exact: true })).toBeVisible();
   await expect(incident.getByRole('cell', { name: '5', exact: true })).toBeVisible();
   const history = page.getByRole('region', { name: 'Histórico de verificações', exact: true });
   await expect(history.locator('tbody tr')).toHaveCount(20);
