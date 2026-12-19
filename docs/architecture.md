@@ -43,6 +43,22 @@ flowchart TD
 
 The policy validates the target before connecting while preserving the hostname for Host and TLS. The worker does not use proxies or redirects for checks. The API computes historical metrics from persisted results; PostgreSQL has no automatic retention. Details and limits are in [ADR 0001](adr/0001-http-monitoring.md) and the [monitoring guide](operations/monitoring.md).
 
+## Sprint 10 read paths
+
+Nginx allows the exact functional API routes used by the dashboard. The
+browser uses one overview request per inventory page, including the global
+inventory and the filtered total. A bounded PostgreSQL statement reads
+each overview or check-history page and its total in one snapshot. The
+overview retrieves the latest result with an indexed lateral lookup.
+Separate page requests can observe concurrent writes.
+
+The incident query derives runs from retained checks using one predecessor,
+deterministic time/ID ordering, and window functions. It rejects windows with
+more than 100,000 checks. No incident table or additional index is required.
+Metrics, charts, and incidents use the shared time window. Status, HTTP code,
+and latency filters apply to check history only. The browser localizes UTC
+instants for display. [API contracts](operations/monitoring.md#rest-contract)
+
 ## Observability
 
 ```mermaid

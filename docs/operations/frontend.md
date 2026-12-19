@@ -1,4 +1,4 @@
-# Frontend Dashboard — Sprint 05
+# Frontend dashboard
 
 ## Local development
 
@@ -47,6 +47,11 @@ Vitest runs rule and component tests with Testing Library and MSW.
 
 ## Interface semantics
 
+- The desktop sidebar remembers its collapsed preference locally. Mobile uses
+  the responsive navigation drawer. The sidebar footer credits Jacivaldo
+  Carvalho. Active routes remain identifiable in both layouts and themes.
+- Shared formatters display latency, observed duration, and gaps in ms, s,
+  min, or h. Zero is explicit and absent values use an em dash.
 - The dashboard and service list use one `/api/v1/services/overview` request
   per page or refresh. The dashboard's global inventory, the filtered total, and
   the displayed rows share a database snapshot.

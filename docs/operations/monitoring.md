@@ -123,6 +123,8 @@ status for the period.
 
 | GET endpoint | Response |
 | --- | --- |
+| `/api/v1/services/overview` | Service rows, filtered total, global inventory, pagination |
+| `/api/v1/services/{id}/incidents` | Derived runs, total, pagination, and effective UTC window |
 | `/api/v1/services/{id}/checks` | `items`, `total`, `limit`, `offset` |
 | `/api/v1/services/{id}/metrics` | Counters, availability, mean, p95, latest result in the period |
 | `/api/v1/services/{id}/status` | `service_id`, `last_status`, `last_checked_at`, without a time window |
@@ -144,11 +146,11 @@ including empty pages. Separate page requests can observe concurrent changes.
 Status filtering requires inspecting the latest check for each matching
 candidate. Without a status filter, latest-check lookups run only for the page.
 
-The overview and incident endpoints document both HTTP 422 response bodies
+The overview, check-history, and incident endpoints document both HTTP 422 response bodies
 in OpenAPI. Parameter validation returns a `detail` array. Query rules such
 as a NUL in the overview name or an incident window with too many checks
-return a `detail` string. The existing endpoint schemas and response formats
-are unchanged.
+return a `detail` string. Existing callers can continue using the original history parameters. The
+legacy service list, status, and metrics response shapes are unchanged.
 
 A disposable PostgreSQL 17 `EXPLAIN (ANALYZE, BUFFERS)` run with 5,000
 synthetic services and 100,000 checks used backward scans of
@@ -164,7 +166,7 @@ window must be positive and no longer than 90 days, using
 `start <= checked_at < end`. Responses are normalized to UTC.
 
 History: `limit` from 1 to 100, default 20; `offset` from 0 to 10000, default
-zero. Ordering is `checked_at DESC, id DESC`, and `total` covers the full window.
+zero. Ordering is `checked_at DESC, id DESC`, and `total` counts matching checks before pagination.
 Checks can be filtered by `status` (the exact check enum), `http_status_code`
 (100–599), and inclusive `min_latency_ms` and `max_latency_ms` bounds. Bounds
 must be finite and non-negative, with minimum no greater than maximum.

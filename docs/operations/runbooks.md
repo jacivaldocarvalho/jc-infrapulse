@@ -165,3 +165,19 @@ remaining operational gaps: owners and paging are unassigned, notification is
 local-only, the API objectives lack a representative baseline, several SLIs
 remain unevaluable, backup and recovery are not operationally valid, retention
 does not remove data, and image evidence remains **COVERAGE_PARTIAL**.
+
+## Dashboard and telemetry triage
+
+1. Run `make status` and `make smoke` from the repository root. Use
+   `make logs SERVICES="api worker frontend"` to correlate proxy, API, and
+   worker symptoms. Preserve the environment file and named volumes.
+2. For a stale inventory, confirm the overview response in the browser network
+   panel and retry. The dashboard retains the last successful snapshot. A
+   filtered total and the global inventory count different sets of services.
+3. For incident HTTP 422, inspect the response detail. If the window exceeds
+   100,000 checks, narrow the period. Missing samples can indicate a pause or
+   a platform issue. Check worker and persistence logs before attributing the
+   gap to a target outage.
+4. Run `make observability` for local telemetry diagnostics. For restart and
+   trace recovery evidence, use the disposable validator described in the
+   [observability guide](observability.md#reproducible-validation).
