@@ -5,17 +5,19 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import AwareDatetime, ValidationError
 from sqlalchemy.orm import Session
 
-from app.db.check_repository import list_results
+from app.db.check_repository import MAX_INCIDENT_CHECKS, list_incidents, list_results
 from app.db.session import get_session
 from app.schemas.monitoring import (
     CheckPage,
     CheckResponse,
     CheckWindow,
+    IncidentPage,
+    IncidentResponse,
     ServiceMetrics,
     ServiceStatus,
 )
 from app.services.metrics import service_metrics, service_status
-from app.services.service_registry import find_service
+from app.services.service_registry import ServiceNotFoundError, find_service
 
 router = APIRouter(prefix="/api/v1/services", tags=["monitoring"])
 DatabaseSession = Annotated[Session, Depends(get_session)]
@@ -48,6 +50,34 @@ def get_checks(
         total=total,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get("/{service_id}/incidents", response_model=IncidentPage)
+def get_incidents(
+    service_id: UUID,
+    session: DatabaseSession,
+    window: Annotated[CheckWindow, Depends(get_window)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=10000)] = 0,
+) -> IncidentPage:
+    rows = list_incidents(session, service_id, window, limit, offset)
+    if not rows:
+        raise ServiceNotFoundError
+    first = rows[0]
+    if first["check_count"] > MAX_INCIDENT_CHECKS:
+        raise HTTPException(422, "Period contains more than 100000 checks. Narrow the period.")
+    return IncidentPage(
+        items=[
+            IncidentResponse.model_validate(row)
+            for row in rows
+            if row["first_failure_id"] is not None
+        ],
+        total=first["total"],
+        limit=limit,
+        offset=offset,
+        start=window.start,
+        end=window.end,
     )
 
 

@@ -163,6 +163,48 @@ Results persisted between requests may shift offset pages. Aggregate queries
 and the latest result use separate statements under READ COMMITTED; a concurrent
 write may appear between them. There is no snapshot across requests.
 
+### Derived incidents
+
+`GET /api/v1/services/{id}/incidents` accepts the same UTC window and pagination
+as history. It returns `items`, `total`, `limit`, `offset`, `start`, and `end`.
+The total counts incidents represented by at least one failure in the window.
+It remains available when a page is empty.
+
+The endpoint walks persisted checks in ascending `(checked_at, id)` order.
+A run of non-UP checks closes at its first subsequent UP inside the window.
+An UP exactly at `end` is outside the window. A run without a recovery in
+the window has `is_open: true` and a null `recovered_at`. Each item carries
+`first_failure_id`, `first_failed_at`, `last_failed_at`, and `failure_count`.
+Items sort by descending first-failure time and ID. The ID identifies the
+first visible failure and can change with the selected window.
+
+`observed_duration_seconds` runs from the first visible failure to the
+recovery or, while open, to the last visible failure. `max_gap_seconds` is the
+largest interval between adjacent observations in that span and is null for
+a lone failure without recovery. Equal timestamps may produce zero intervals.
+The first run is marked `start_truncated` if the window starts with a failure
+and the last check before it was a failure or is unavailable. The predecessor
+only qualifies the boundary. It contributes no observations or duration.
+
+A pause can leave an open run or create gaps. Absent checks produce no
+incidents, and unavailable older history can obscure the start. Non-UP results
+reflect the probe's perspective, including transport and policy failures.
+Worker or persistence failures can leave gaps. Observed duration measures
+elapsed time between samples. It does not establish continuous downtime.
+
+One PostgreSQL statement reads service existence, the bounded check window,
+and the incident page. A concurrent deletion is reflected according to the
+statement snapshot. A window with over 100,000 checks returns 422 without
+partial results. Narrow the window before retrying.
+
+A disposable PostgreSQL 17 `EXPLAIN (ANALYZE, BUFFERS)` run with one service
+and 100,001 synthetic failures used the existing service/check-time/ID index
+for the window and a backward index scan for the predecessor. SQL execution
+took 141.86 ms at 100,000 checks and 89.26 ms on the rejected window. The
+accepted query used temporary sort space. The rejected query skipped
+processing the observations into runs. These local timings are synthetic and
+exclude API and network overhead.
+
 A missing service returns 404; invalid UUIDs or parameters return 422. An
 existing service without history returns empty data with HTTP 200. Inactive
 services retain queryable data.
