@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
@@ -89,13 +89,79 @@ describe('deletion query coordination', () => {
       expect(statusAfterDelete).toBe(0);
       expect(screen.queryByRole('link', { name: service.name })).not.toBeInTheDocument();
       releaseList();
-      await screen.findByText('Nenhum serviço cadastrado');
+      await screen.findByText(/Totais indisponíveis/);
+      expect(screen.queryByRole('link', { name: service.name })).not.toBeInTheDocument();
       expect(statusAfterDelete).toBe(0);
     } finally {
       releaseList();
       client.clear();
     }
   });
+});
+
+it('hides totals across cached filters after deletion until revalidation succeeds', async () => {
+  const page = {
+    ...overviewWithService(true),
+    items: [{ ...overviewWithService(true).items[0], ...other }],
+    inventory: { total: 31, active: 25, paused: 6 },
+    total: 21,
+    offset: 20,
+  };
+  const initialPageKey = ['services', 'overview', { limit: 20, offset: 20, is_active: true }];
+  const cachedFilter = ['services', 'overview', { name: 'example', limit: 20, offset: 0 }];
+  let deleted = false;
+  let recover = false;
+  server.use(
+    http.get('*/api/v1/services/overview', () => {
+      if (deleted && !recover) return new HttpResponse(null, { status: 503 });
+      return HttpResponse.json(
+        recover
+          ? {
+              ...page,
+              total: 20,
+              inventory: { total: 30, active: 24, paused: 6 },
+            }
+          : page,
+      );
+    }),
+    http.delete('*/api/v1/services/:id', () => {
+      deleted = true;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  const { client } = renderPage(
+    <>
+      <ServicesPage dashboard />
+      <DeleteService service={service} />
+    </>,
+    '/?activity=active&page=2',
+  );
+  try {
+    await screen.findByRole('link', { name: other.name });
+    const totals = within(screen.getByRole('region', { name: 'Indicadores globais' }));
+    expect(totals.getByText('31')).toBeVisible();
+    client.setQueryData(cachedFilter, { ...page, items: [], offset: 0 });
+    await userEvent.click(screen.getByRole('button', { name: `Excluir ${service.name}` }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Excluir definitivamente' }));
+    await screen.findByText(/Totais indisponíveis/);
+    await screen.findByText(/Erro de atualização · dados desatualizados/);
+    expect(totals.queryByText('31')).not.toBeInTheDocument();
+    expect(totals.getAllByText('—')).toHaveLength(3);
+    expect(screen.getByText('Página 2 · — serviços no filtro')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled();
+    expect(screen.getByRole('link', { name: other.name })).toBeVisible();
+    expect(client.getQueryData(initialPageKey)).toMatchObject({ total: null, inventory: null });
+    expect(client.getQueryData(cachedFilter)).toMatchObject({ total: null, inventory: null });
+
+    recover = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await totals.findByText('30')).toBeVisible();
+    expect(screen.getByText('Página 2 · 20 serviços no filtro')).toBeVisible();
+    expect(screen.queryByText(/Totais indisponíveis/)).not.toBeInTheDocument();
+    expect(client.getQueryData(cachedFilter)).toMatchObject({ total: null, inventory: null });
+  } finally {
+    client.clear();
+  }
 });
 
 describe('deletion lifecycle regressions', () => {

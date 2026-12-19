@@ -97,8 +97,14 @@ The overview refreshes every 30 seconds. The detail page queries its service's
 status separately and polls it while monitoring is active. Automatic refresh
 can be paused. The library pauses polling in hidden tabs, and requests receive
 the query's AbortSignal. After deletion, the overview cache hides the removed
-row and revalidates the totals. The shared chart queue removes canceled work
-before network access.
+row and invalidates global inventory and filtered totals in every cached page,
+including pages that did not contain the removed row. Counts and forward
+pagination remain unavailable for each affected query until its server
+response succeeds. If revalidation fails, the page can retain the remaining
+rows with a retry prompt. No filtered count is inferred from cached rows.
+A regression test covers an active page and an inactive filter cache without
+the deleted row, a failed refresh, and the return of server totals after retry.
+The shared chart queue removes canceled work before network access.
 
 Metrics, history, and charts use fixed windows, without polling or focus/reconnection
 refetch. The “Refresh period to now” button explicitly advances the window.

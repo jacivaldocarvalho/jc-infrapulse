@@ -18,9 +18,11 @@ describe('deletion cache invariants', () => {
     expect(calls).toBe(0);
     state.complete(service.id);
     state.finish(service.id);
-    expect(removeDeletedItems(client, overviewWithService(true))).toEqual(
-      overviewWithService(false),
-    );
+    expect(removeDeletedItems(client, overviewWithService(true))).toEqual({
+      ...overviewWithService(false),
+      total: null,
+      inventory: null,
+    });
     await serviceRead(otherClient, service.id, async () => {
       calls++;
     });

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db.check_repository import MAX_INCIDENT_CHECKS, list_incidents, list_results
 from app.db.session import get_session
+from app.schemas.errors import QUERY_VALIDATION_ERROR
 from app.schemas.monitoring import (
     CheckPage,
     CheckResponse,
@@ -53,7 +54,9 @@ def get_checks(
     )
 
 
-@router.get("/{service_id}/incidents", response_model=IncidentPage)
+@router.get(
+    "/{service_id}/incidents", response_model=IncidentPage, responses={422: QUERY_VALIDATION_ERROR}
+)
 def get_incidents(
     service_id: UUID,
     session: DatabaseSession,

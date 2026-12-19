@@ -26,7 +26,7 @@ function GlobalTotals({
   inventory,
   loading,
 }: {
-  inventory?: ServiceOverview['inventory'];
+  inventory?: ServiceOverview['inventory'] | null;
   loading: boolean;
 }) {
   const totals = [
@@ -78,6 +78,8 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
     live,
   );
   const services = list.data?.items ?? [];
+  const total = list.data?.total;
+  const inventory = list.data?.inventory;
   const count = (label: string) =>
     list.data
       ? services.filter((service) => stateLabel(service.last_status) === label).length
@@ -114,7 +116,7 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
           Novo serviço
         </Button>
       </Group>
-      {dashboard && <GlobalTotals inventory={list.data?.inventory} loading={list.isPending} />}
+      {dashboard && <GlobalTotals inventory={inventory} loading={list.isPending} />}
       <Paper withBorder p="lg">
         <Group justify="space-between" mb="md">
           <div>
@@ -201,21 +203,26 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
             <ErrorNotice error={list.error} retry={refresh} stale={!!list.data} />
           </div>
         )}
+        {total === null && (
+          <Text size="sm" c="dimmed" px="lg" role="status">
+            Totais indisponíveis até a próxima atualização bem-sucedida.
+          </Text>
+        )}
         {list.isPending ? (
           <Loading />
         ) : list.data && services.length === 0 ? (
           <Empty
             title={
-              list.data.inventory.total === 0
+              inventory?.total === 0
                 ? 'Nenhum serviço cadastrado'
-                : list.data.total === 0
+                : total === 0
                   ? 'Nenhum serviço encontrado'
                   : 'Nenhum serviço nesta página'
             }
             description={
-              list.data.inventory.total === 0
+              inventory?.total === 0
                 ? 'Cadastre um serviço para começar o monitoramento.'
-                : list.data.total === 0
+                : total === 0
                   ? 'Ajuste os filtros para encontrar serviços.'
                   : 'Volte à primeira página ou ajuste os filtros.'
             }
@@ -289,7 +296,7 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
           {list.data && <Updated at={list.dataUpdatedAt} fetching={list.isFetching} />}
           <Group>
             <Text size="sm">
-              Página {page} · {list.data?.total ?? '—'} serviços no filtro
+              Página {page} · {total ?? '—'} serviços no filtro
             </Text>
             <Button
               size="xs"
@@ -302,7 +309,7 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
             <Button
               size="xs"
               variant="default"
-              disabled={!list.data || page >= maxPage || page * limit >= list.data.total}
+              disabled={total == null || page >= maxPage || page * limit >= total}
               onClick={() => updateParams('page', String(page + 1))}
             >
               Próxima

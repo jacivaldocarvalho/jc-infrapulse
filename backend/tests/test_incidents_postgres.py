@@ -193,4 +193,6 @@ async def test_incident_limits(registry_client: AsyncClient, service_data: Engin
     assert accepted.json()["items"][0]["observed_duration_seconds"] == 99999
     rejected = await registry_client.get(INCIDENTS, params=window(100001) | {"offset": "10000"})
     assert rejected.status_code == 422
-    assert "items" not in rejected.json()
+    assert rejected.json() == {
+        "detail": "Period contains more than 100000 checks. Narrow the period."
+    }

@@ -218,3 +218,43 @@ async def test_overview_openapi_preserves_legacy_listing(client: AsyncClient) ->
     overview_item = schemas["ServiceOverviewItem"]["properties"]
     assert {"last_status", "last_checked_at"} <= overview_item.keys()
     assert {"last_status", "last_checked_at"}.isdisjoint(schemas["ServiceResponse"]["properties"])
+
+
+@pytest.mark.anyio
+async def test_new_query_errors_match_openapi(client: AsyncClient) -> None:
+    openapi = (await client.get("/openapi.json")).json()
+    paths = openapi["paths"]
+    overview = f"{BASE}/overview"
+    incidents = f"{BASE}/{{service_id}}/incidents"
+    schema_ref = {"$ref": "#/components/schemas/HTTPValidationError"}
+    assert paths[BASE]["get"]["responses"]["422"]["content"]["application/json"]["schema"] == (
+        schema_ref
+    )
+    for path in (overview, incidents):
+        schema = paths[path]["get"]["responses"]["422"]["content"]["application/json"]["schema"]
+        assert schema["anyOf"] == [
+            schema_ref,
+            {
+                "type": "object",
+                "required": ["detail"],
+                "properties": {"detail": {"type": "string"}},
+            },
+        ]
+        url = path.replace("{service_id}", str(uuid4()))
+        invalid_parameter = await client.get(url, params={"limit": 0})
+        assert invalid_parameter.status_code == 422
+        (error,) = invalid_parameter.json()["detail"]
+        assert error["loc"] == ["query", "limit"]
+        assert isinstance(error["msg"], str) and isinstance(error["type"], str)
+
+    invalid_name = await client.get(overview, params={"name": "\x00"})
+    assert invalid_name.status_code == 422
+    assert invalid_name.json() == {"detail": "Name cannot contain NUL"}
+    invalid_period = await client.get(
+        incidents.replace("{service_id}", str(uuid4())),
+        params={"start": "2026-01-02T00:00:00Z", "end": "2026-01-01T00:00:00Z"},
+    )
+    assert invalid_period.status_code == 422
+    assert invalid_period.json() == {
+        "detail": "Period must be positive and no greater than 90 days"
+    }

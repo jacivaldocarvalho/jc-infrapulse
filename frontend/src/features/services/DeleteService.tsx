@@ -1,9 +1,14 @@
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, type Service, type ServiceOverview } from '../../shared/api/client';
+import { api, type Service } from '../../shared/api/client';
 import { ErrorNotice } from '../../shared/ui/Feedback';
-import { deletionState, removeDeletedItems, useServiceDeletions } from './deletion-state';
+import {
+  type CachedServiceOverview,
+  deletionState,
+  removeDeletedItems,
+  useServiceDeletions,
+} from './deletion-state';
 export function DeleteService({
   service,
   onDeleted,
@@ -38,14 +43,16 @@ export function DeleteService({
       state.complete(service.id);
       const overviewKey = ['services', 'overview'];
       await Promise.all([client.cancelQueries({ queryKey: overviewKey }), cancelService()]);
-      for (const [key, data] of client.getQueriesData<ServiceOverview>({ queryKey: overviewKey })) {
+      for (const [key, data] of client.getQueriesData<CachedServiceOverview>({
+        queryKey: overviewKey,
+      })) {
         if (!data) continue;
-        const updated = removeDeletedItems(client, data);
-        if (updated !== data) {
-          client.setQueryData(key, updated, {
-            updatedAt: client.getQueryState(key)?.dataUpdatedAt,
-          });
-        }
+        // A deleted service may have matched a filter outside this cached page.
+        client.setQueryData(
+          key,
+          removeDeletedItems(client, { ...data, total: null, inventory: null }),
+          { updatedAt: client.getQueryState(key)?.dataUpdatedAt },
+        );
       }
       setOpened(false);
       onDeleted?.();

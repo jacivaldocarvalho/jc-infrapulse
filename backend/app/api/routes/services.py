@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.db.service_repository import list_service_overview, list_services
 from app.db.session import get_session
+from app.schemas.errors import QUERY_VALIDATION_ERROR
 from app.schemas.service import (
     ServiceCreate,
     ServiceInventory,
@@ -53,7 +54,9 @@ def get_services(
     )
 
 
-@router.get("/overview", response_model=ServiceOverviewPage)
+@router.get(
+    "/overview", response_model=ServiceOverviewPage, responses={422: QUERY_VALIDATION_ERROR}
+)
 def get_service_overview(
     session: DatabaseSession,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,

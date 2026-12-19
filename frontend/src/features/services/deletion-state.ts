@@ -2,6 +2,11 @@ import { CancelledError, type QueryClient, useQueryClient } from '@tanstack/reac
 import { useState, useSyncExternalStore } from 'react';
 import type { ServiceOverview } from '../../shared/api/client';
 
+export type CachedServiceOverview = Omit<ServiceOverview, 'total' | 'inventory'> & {
+  total: ServiceOverview['total'] | null;
+  inventory: ServiceOverview['inventory'] | null;
+};
+
 type Snapshot = { pending: ReadonlySet<string>; removed: ReadonlySet<string> };
 function createState() {
   let snapshot: Snapshot = { pending: new Set(), removed: new Set() };
@@ -75,20 +80,12 @@ export function useServiceAccess(id: string) {
     blocked: snapshot.pending.has(id) || (snapshot.removed.has(id) && !entry.allowRemoved),
   };
 }
-export function removeDeletedItems(client: QueryClient, page: ServiceOverview): ServiceOverview {
+export function removeDeletedItems(
+  client: QueryClient,
+  page: CachedServiceOverview,
+): CachedServiceOverview {
   const removed = deletionState(client).getSnapshot().removed;
   const items = page.items.filter((item) => !removed.has(item.id));
-  const count = page.items.length - items.length;
-  if (count === 0) return page;
-  const active = page.items.filter((item) => item.is_active && removed.has(item.id)).length;
-  return {
-    ...page,
-    items,
-    total: Math.max(0, page.total - count),
-    inventory: {
-      total: Math.max(0, page.inventory.total - count),
-      active: Math.max(0, page.inventory.active - active),
-      paused: Math.max(0, page.inventory.paused - (count - active)),
-    },
-  };
+  if (items.length === page.items.length) return page;
+  return { ...page, items, total: null, inventory: null };
 }

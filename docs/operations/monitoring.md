@@ -144,6 +144,12 @@ including empty pages. Separate page requests can observe concurrent changes.
 Status filtering requires inspecting the latest check for each matching
 candidate. Without a status filter, latest-check lookups run only for the page.
 
+The overview and incident endpoints document both HTTP 422 response bodies
+in OpenAPI. Parameter validation returns a `detail` array. Query rules such
+as a NUL in the overview name or an incident window with too many checks
+return a `detail` string. The existing endpoint schemas and response formats
+are unchanged.
+
 A disposable PostgreSQL 17 `EXPLAIN (ANALYZE, BUFFERS)` run with 5,000
 synthetic services and 100,000 checks used backward scans of
 `ix_check_results_service_checked_id` in both plans. At limit 20 and offset 0,
