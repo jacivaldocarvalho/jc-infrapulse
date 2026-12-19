@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, event, func, select
 from sqlalchemy.orm import Session
 
 from app.db.check_repository import list_due_targets, save_result
@@ -156,3 +156,132 @@ async def test_deleted_service_result_discarded(registry_engine: Engine) -> None
             )
             is False
         )
+
+
+async def test_check_filters_before_pagination(
+    registry_client: AsyncClient, registry_engine: Engine
+) -> None:
+    identifier = await register(registry_client)
+    start = datetime(2026, 10, 1, tzinfo=UTC)
+    samples = (
+        (1, 0, CheckStatus.UP, 200, 0),
+        (2, 0, CheckStatus.UP, 200, 10),
+        (3, 0, CheckStatus.UP, 200, 20),
+        (4, 0, CheckStatus.UP, 200, None),
+        (5, 0, CheckStatus.UP, 201, 10),
+        (6, 0, CheckStatus.DOWN, 503, 10),
+        (7, 0, CheckStatus.TIMEOUT, None, None),
+        (8, 1, CheckStatus.UP, 200, 10),
+    )
+    with Session(registry_engine) as session, session.begin():
+        session.add_all(
+            CheckResult(
+                id=UUID(int=id_value),
+                service_id=identifier,
+                checked_at=start + timedelta(seconds=second),
+                status=status,
+                http_status_code=code,
+                response_time_ms=latency,
+            )
+            for id_value, second, status, code, latency in samples
+        )
+    path = f"{BASE}/{identifier}"
+    period = {"start": start.isoformat(), "end": (start + timedelta(seconds=1)).isoformat()}
+    filters = period | {
+        "status": "UP",
+        "http_status_code": "200",
+        "min_latency_ms": "10",
+        "max_latency_ms": "20",
+    }
+    for offset, expected in (("0", [20]), ("1", [10]), ("2", []), ("10000", [])):
+        result = await registry_client.get(
+            f"{path}/checks", params=filters | {"limit": "1", "offset": offset}
+        )
+        assert result.status_code == 200
+        assert result.json()["total"] == 2
+        assert [row["response_time_ms"] for row in result.json()["items"]] == expected
+    zero = await registry_client.get(
+        f"{path}/checks",
+        params=period
+        | {
+            "http_status_code": "200",
+            "max_latency_ms": "0",
+            "min_latency_ms": "0",
+        },
+    )
+    assert zero.json()["total"] == 1
+    assert zero.json()["items"][0]["response_time_ms"] == 0
+    no_latency = await registry_client.get(
+        f"{path}/checks", params=period | {"http_status_code": "200"}
+    )
+    assert no_latency.json()["total"] == 4
+    assert no_latency.json()["items"][0]["response_time_ms"] is None
+    metrics = await registry_client.get(f"{path}/metrics", params=filters)
+    assert metrics.json()["total_checks"] == 7
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "status=invalid",
+        "http_status_code=99",
+        "http_status_code=600",
+        "http_status_code=200.5",
+        "min_latency_ms=-1",
+        "max_latency_ms=NaN",
+        "min_latency_ms=Infinity",
+        "min_latency_ms=20&max_latency_ms=10",
+    ],
+)
+async def test_check_filter_validation(registry_client: AsyncClient, query: str) -> None:
+    identifier = await register(registry_client)
+    assert (await registry_client.get(f"{BASE}/{identifier}/checks?{query}")).status_code == 422
+
+
+@pytest.mark.integration
+async def test_filtered_checks_share_snapshot(
+    registry_client: AsyncClient, postgres_engine: Engine
+) -> None:
+    identifier = await register(registry_client)
+    now = datetime.now(UTC) - timedelta(seconds=1)
+    with Session(postgres_engine) as writer:
+        save_result(writer, CheckOutcome(identifier, now, CheckStatus.UP, 200, 10, None))
+
+    statements: list[str] = []
+
+    def write_after_read(
+        connection: object,
+        cursor: object,
+        statement: str,
+        parameters: object,
+        context: object,
+        executemany: bool,
+    ) -> None:
+        if statement.lstrip().upper().startswith("SELECT"):
+            statements.append(statement)
+            if len(statements) == 1:
+                with Session(postgres_engine) as writer, writer.begin():
+                    writer.add(
+                        CheckResult(
+                            service_id=identifier,
+                            checked_at=now,
+                            status=CheckStatus.UP,
+                            http_status_code=200,
+                            response_time_ms=20,
+                        )
+                    )
+
+    event.listen(postgres_engine, "after_cursor_execute", write_after_read)
+    try:
+        response = await registry_client.get(
+            f"{BASE}/{identifier}/checks", params={"status": "UP", "min_latency_ms": "10"}
+        )
+    finally:
+        event.remove(postgres_engine, "after_cursor_execute", write_after_read)
+    assert len(statements) == 1
+    assert response.status_code == 200
+    assert response.json()["total"] == len(response.json()["items"]) == 1
+    updated = await registry_client.get(
+        f"{BASE}/{identifier}/checks", params={"min_latency_ms": "10"}
+    )
+    assert updated.json()["total"] == len(updated.json()["items"]) == 2

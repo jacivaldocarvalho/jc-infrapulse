@@ -2,7 +2,15 @@ from datetime import UTC, datetime, timedelta
 from typing import Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_serializer, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    field_serializer,
+    model_validator,
+)
 
 from app.models.check_result import CheckStatus
 
@@ -17,6 +25,23 @@ class CheckWindow(BaseModel):
             raise ValueError("Period must be positive and no greater than 90 days")
         self.start = self.start.astimezone(UTC)
         self.end = self.end.astimezone(UTC)
+        return self
+
+
+class CheckFilters(BaseModel):
+    status: CheckStatus | None = None
+    http_status_code: int | None = Field(default=None, ge=100, le=599)
+    min_latency_ms: FiniteFloat | None = Field(default=None, ge=0)
+    max_latency_ms: FiniteFloat | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def validate_latency_range(self) -> Self:
+        if (
+            self.min_latency_ms is not None
+            and self.max_latency_ms is not None
+            and self.min_latency_ms > self.max_latency_ms
+        ):
+            raise ValueError("Minimum latency must be no greater than maximum latency")
         return self
 
 

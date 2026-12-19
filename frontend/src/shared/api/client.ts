@@ -6,6 +6,13 @@ export type ServiceOverview = components['schemas']['ServiceOverviewPage'];
 export type OverviewQuery = NonNullable<
   paths['/api/v1/services/overview']['get']['parameters']['query']
 >;
+type ChecksQuery = NonNullable<
+  paths['/api/v1/services/{service_id}/checks']['get']['parameters']['query']
+>;
+export type CheckFilters = Pick<
+  ChecksQuery,
+  'status' | 'http_status_code' | 'min_latency_ms' | 'max_latency_ms'
+>;
 export type Service = components['schemas']['ServiceResponse'];
 export type ServiceInput = components['schemas']['ServiceCreate'];
 export type ServicePatch = components['schemas']['ServiceUpdate'];
@@ -53,7 +60,7 @@ export const api = {
       signal,
     );
   },
-  async checks(id: string, query: Window & { limit: number; offset: number }, signal: AbortSignal) {
+  async checks(id: string, query: Window & ChecksQuery, signal: AbortSignal) {
     return unwrap(
       await client.GET('/api/v1/services/{service_id}/checks', {
         params: { path: { service_id: id }, query },

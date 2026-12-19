@@ -2,14 +2,14 @@ import math
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import case, extract, func, literal, select, text
+from sqlalchemy import case, extract, func, literal, select, text, true
 from sqlalchemy.engine import RowMapping
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.models.check_result import CheckResult, CheckStatus
 from app.models.service import Service
 from app.monitoring.checker import CheckOutcome, CheckTarget
-from app.schemas.monitoring import CheckWindow
+from app.schemas.monitoring import CheckFilters, CheckWindow
 
 
 def save_result(session: Session, outcome: CheckOutcome) -> bool:
@@ -102,22 +102,47 @@ def latest_result(
 
 
 def list_results(
-    session: Session, service_id: UUID, window: CheckWindow, limit: int, offset: int
-) -> tuple[list[CheckResult], int]:
-    conditions = (
+    session: Session,
+    service_id: UUID,
+    window: CheckWindow,
+    limit: int,
+    offset: int,
+    filters: CheckFilters,
+) -> tuple[list[CheckResult], int] | None:
+    conditions = [
         CheckResult.service_id == service_id,
         CheckResult.checked_at >= window.start,
         CheckResult.checked_at < window.end,
-    )
-    total = session.scalar(select(func.count()).select_from(CheckResult).where(*conditions)) or 0
-    items = session.scalars(
+    ]
+    if filters.status is not None:
+        conditions.append(CheckResult.status == filters.status)
+    if filters.http_status_code is not None:
+        conditions.append(CheckResult.http_status_code == filters.http_status_code)
+    if filters.min_latency_ms is not None:
+        conditions.append(CheckResult.response_time_ms >= filters.min_latency_ms)
+    if filters.max_latency_ms is not None:
+        conditions.append(CheckResult.response_time_ms <= filters.max_latency_ms)
+
+    total = select(func.count()).select_from(CheckResult).where(*conditions).scalar_subquery()
+    page = (
         select(CheckResult)
         .where(*conditions)
         .order_by(CheckResult.checked_at.desc(), CheckResult.id.desc())
         .limit(limit)
         .offset(offset)
+        .subquery()
     )
-    return list(items), total
+    check = aliased(CheckResult, page)
+    rows = session.execute(
+        select(check, total)
+        .select_from(Service)
+        .outerjoin(page, true())
+        .where(Service.id == service_id)
+        .order_by(check.checked_at.desc(), check.id.desc())
+    ).all()
+    if not rows:
+        return None
+    return [item for item, _ in rows if item is not None], rows[0][1]
 
 
 MAX_INCIDENT_CHECKS = 100_000

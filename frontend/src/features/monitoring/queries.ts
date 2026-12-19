@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type Window } from '../../shared/api/client';
+import { api, type CheckFilters, type Window } from '../../shared/api/client';
 import { splitWindow } from './windows';
 import { serviceRead, useServiceDeletions } from '../services/deletion-state';
 const historical = {
@@ -18,14 +18,20 @@ export function useMetrics(id: string, window: Window, enabled: boolean) {
     ...historical,
   });
 }
-export function useChecks(id: string, window: Window, page: number, enabled: boolean) {
+export function useChecks(
+  id: string,
+  window: Window,
+  page: number,
+  enabled: boolean,
+  filters: CheckFilters = {},
+) {
   const client = useQueryClient();
   const deletions = useServiceDeletions();
   return useQuery({
-    queryKey: ['monitoring', id, 'checks', window, page],
+    queryKey: ['monitoring', id, 'checks', window, page, filters],
     queryFn: ({ signal }) =>
       serviceRead(client, id, () =>
-        api.checks(id, { ...window, limit: 20, offset: (page - 1) * 20 }, signal),
+        api.checks(id, { ...window, ...filters, limit: 20, offset: (page - 1) * 20 }, signal),
       ),
     enabled: enabled && !deletions.pending.has(id) && !deletions.removed.has(id),
     ...historical,

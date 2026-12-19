@@ -61,6 +61,11 @@ Vitest runs rule and component tests with Testing Library and MSW.
 - `/status` reports the latest overall check. Metrics and history use an explicit
   `[start, end)` window of at most 90 days. Dates are sent in UTC and displayed
   in the browser's local time zone with a 24-hour clock and pt-BR formatting.
+- Check history combines its time window with optional exact check status,
+  exact HTTP status, and inclusive latency bounds in milliseconds. Applying or
+  clearing filters resets the check page. The URL retains the filters. Metrics,
+  charts, and incidents share the period and remain independent of the other
+  check filters.
 - The incident history shares the detail page's selected window and uses a
   separate page number in the URL. It shows observed failure runs, recovery,
   duration, and gaps. A 422 response prompts the user to narrow the window.

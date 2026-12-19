@@ -165,9 +165,22 @@ window must be positive and no longer than 90 days, using
 
 History: `limit` from 1 to 100, default 20; `offset` from 0 to 10000, default
 zero. Ordering is `checked_at DESC, id DESC`, and `total` covers the full window.
-Results persisted between requests may shift offset pages. Aggregate queries
-and the latest result use separate statements under READ COMMITTED; a concurrent
-write may appear between them. There is no snapshot across requests.
+Checks can be filtered by `status` (the exact check enum), `http_status_code`
+(100–599), and inclusive `min_latency_ms` and `max_latency_ms` bounds. Bounds
+must be finite and non-negative, with minimum no greater than maximum.
+A latency bound excludes checks with null latency. The filters intersect
+before counting or paginating. One PostgreSQL statement reads service existence,
+matching rows, and the filtered total, including when the page is empty.
+Concurrent changes can shift rows between requests. Metrics and incidents do
+not apply these check-history filters. Metrics aggregates and their latest
+result still use separate statements under READ COMMITTED.
+
+A disposable PostgreSQL 17 plan with 100,000 synthetic checks and offset
+10,000 took 14.06 ms without filters, using the existing index for the page.
+A combined status, HTTP code, and latency filter matched 4,619 rows and
+returned an empty page at the same offset in 32.53 ms. PostgreSQL chose
+parallel sequential scans for that count and page. These are synthetic SQL
+measurements and exclude API and network overhead.
 
 ### Derived incidents
 

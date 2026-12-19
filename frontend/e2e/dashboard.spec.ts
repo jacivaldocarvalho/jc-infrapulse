@@ -105,6 +105,39 @@ test('historical metrics, distinct p95, chart windows and pagination', async ({
   await page.screenshot({ path: testInfo.outputPath('historical-charts.png'), fullPage: true });
   expect(errors).toEqual([]);
 });
+test('history filters combine before paging and leave incidents and graphs independent', async ({
+  page,
+}) => {
+  await page.goto(`/services/${payments}?page=2`);
+  const history = page.getByRole('region', { name: 'Histórico de verificações', exact: true });
+  const incidents = page.getByRole('region', { name: 'Incidentes observados', exact: true });
+  await expect(history.locator('tbody tr')).toHaveCount(5);
+  const observedIncident = incidents.getByRole('row', { name: /Aberto no período/ });
+  await expect(observedIncident).toBeVisible();
+  await history.getByRole('combobox', { name: 'Estado da verificação' }).click();
+  await page.getByRole('option', { name: 'UP', exact: true }).click();
+  await history.getByLabel('Código HTTP').fill('200');
+  await history.getByLabel('Latência mínima (ms)').fill('12');
+  await history.getByLabel('Latência máxima (ms)').fill('14');
+  await history.getByRole('button', { name: 'Aplicar filtros' }).click();
+  await expect(history.getByText('Página 1', { exact: true })).toBeVisible();
+  await expect(history.getByText('3 verificações', { exact: true })).toBeVisible();
+  await expect(history.locator('tbody tr')).toHaveCount(3);
+  expect(new URL(page.url()).searchParams.get('max_latency_ms')).toBe('14');
+  await expect(observedIncident).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Gráficos', exact: true }).click();
+  await expect(page.getByRole('img', { name: /Gráfico de disponibilidade/ })).toBeVisible();
+  await page.getByRole('tab', { name: 'Verificações e incidentes' }).click();
+  await expect(history.getByText('3 verificações', { exact: true })).toBeVisible();
+  await history.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(history.getByText('25 verificações', { exact: true })).toBeVisible();
+  expect(new URL(page.url()).searchParams.has('max_latency_ms')).toBe(false);
+
+  await history.getByLabel('Código HTTP').fill('503');
+  await history.getByRole('button', { name: 'Aplicar filtros' }).click();
+  await expect(history.getByText('Nenhuma verificação corresponde aos filtros')).toBeVisible();
+});
 test('empty periods remain unknown, including empty charts', async ({ page }) => {
   await page.goto(`/services/${catalog}`);
   await expect(page.getByText('Sem verificações neste período;', { exact: false })).toBeVisible();
