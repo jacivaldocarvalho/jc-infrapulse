@@ -1,8 +1,10 @@
 from datetime import UTC, datetime
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_serializer, model_validator
+
+from app.models.check_result import CheckStatus
 
 Name = Annotated[str, Field(min_length=1, max_length=120, strict=True)]
 Interval = Annotated[int, Field(ge=10, le=2147483647, strict=True)]
@@ -66,3 +68,29 @@ class ServicePage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+ServiceOverviewState = Literal["up", "failing", "unchecked"]
+
+
+class ServiceOverviewItem(ServiceResponse):
+    last_status: CheckStatus | None
+    last_checked_at: datetime | None
+
+    @field_serializer("last_checked_at")
+    def serialize_last_checked_at(self, value: datetime | None) -> str | None:
+        return None if value is None else self.serialize_utc(value)
+
+
+class ServiceInventory(BaseModel):
+    total: int
+    active: int
+    paused: int
+
+
+class ServiceOverviewPage(BaseModel):
+    items: list[ServiceOverviewItem]
+    total: int
+    limit: int
+    offset: int
+    inventory: ServiceInventory

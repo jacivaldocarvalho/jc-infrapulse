@@ -5,9 +5,18 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.db.service_repository import list_services
+from app.db.service_repository import list_service_overview, list_services
 from app.db.session import get_session
-from app.schemas.service import ServiceCreate, ServicePage, ServiceResponse, ServiceUpdate
+from app.schemas.service import (
+    ServiceCreate,
+    ServiceInventory,
+    ServiceOverviewItem,
+    ServiceOverviewPage,
+    ServiceOverviewState,
+    ServicePage,
+    ServiceResponse,
+    ServiceUpdate,
+)
 from app.services import service_registry
 
 router = APIRouter(prefix="/api/v1/services", tags=["services"])
@@ -41,6 +50,32 @@ def get_services(
         total=total,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get("/overview", response_model=ServiceOverviewPage)
+def get_service_overview(
+    session: DatabaseSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=10000)] = 0,
+    name: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+    is_active: bool | None = None,
+    state: ServiceOverviewState | None = None,
+) -> ServiceOverviewPage:
+    rows = list_service_overview(
+        session, limit=limit, offset=offset, name=name, is_active=is_active, state=state
+    )
+    first = rows[0]
+    return ServiceOverviewPage(
+        items=[ServiceOverviewItem.model_validate(row) for row in rows if row["id"] is not None],
+        total=first["filtered_total"],
+        limit=limit,
+        offset=offset,
+        inventory=ServiceInventory(
+            total=first["inventory_total"],
+            active=first["inventory_active"],
+            paused=first["inventory_paused"],
+        ),
     )
 
 

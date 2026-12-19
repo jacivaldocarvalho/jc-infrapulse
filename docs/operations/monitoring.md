@@ -127,6 +127,23 @@ status for the period.
 | `/api/v1/services/{id}/metrics` | Counters, availability, mean, p95, latest result in the period |
 | `/api/v1/services/{id}/status` | `service_id`, `last_status`, `last_checked_at`, without a time window |
 
+`GET /api/v1/services/overview` returns service records with `last_status`
+and `last_checked_at`. It accepts a case-insensitive literal `name` substring
+(1–120 characters), optional `is_active`, and optional `state`: `up` for a
+latest `UP`, `failing` for any other recorded status, or `unchecked` when
+both last-check fields are null. Paused services keep their last observed
+status. All supplied filters intersect.
+
+`total` counts matching services before pagination. `inventory` reports
+global `total`, `active`, and `paused` regardless of filters or page.
+The default limit is 20 (range 1–100) and the default offset is 0
+(range 0–10,000). Pages sort by `created_at`, then `id`. The latest
+check sorts by descending `checked_at`, then descending `id`.
+One PostgreSQL statement supplies a consistent snapshot per response,
+including empty pages. Separate page requests can observe concurrent changes.
+Status filtering requires inspecting the latest check for each matching
+candidate. Without a status filter, latest-check lookups run only for the page.
+
 History and metrics accept `start` and `end` in ISO 8601 with a time zone. Defaults
 are now minus 24 hours and now. Supply both bounds for a historical period. The
 window must be positive and no longer than 90 days, using
