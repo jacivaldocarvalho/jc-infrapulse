@@ -17,7 +17,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useServiceDeletions } from '../features/services/deletion-state';
 import { DeleteService } from '../features/services/DeleteService';
 import { useService, useVisibleStatuses } from '../features/services/queries';
-import { useChecks, useMetrics } from '../features/monitoring/queries';
+import { INCIDENT_LAST_PAGE, useChecks, useMetrics } from '../features/monitoring/queries';
+import { IncidentHistory } from '../features/monitoring/IncidentHistory';
 import { PeriodFilter } from '../features/monitoring/PeriodFilter';
 import { recentWindow, validWindow } from '../features/monitoring/windows';
 import type { Window } from '../shared/api/client';
@@ -39,12 +40,20 @@ function Detail({ id }: { id: string }) {
   };
   const valid = validWindow(window.start, window.end);
   const page = pageNumber(params.get('page'), 1, 501);
+  const incidentPage = pageNumber(params.get('incidentPage'), 1, INCIDENT_LAST_PAGE);
   const service = useService(id);
   const [status] = useVisibleStatuses(service.data ? [service.data] : [], live);
   const metrics = useMetrics(id, window, !!service.data && valid);
   const checks = useChecks(id, window, page, !!service.data && valid);
   const changeWindow = (next: Window) => {
     setParams({ ...next, page: '1' });
+  };
+  const changePage = (key: 'page' | 'incidentPage', nextPage: number) => {
+    const next = new URLSearchParams(params);
+    next.set('start', window.start);
+    next.set('end', window.end);
+    next.set(key, String(nextPage));
+    setParams(next);
   };
   if (service.isPending) return <Loading />;
   if (!service.data)
@@ -227,6 +236,14 @@ function Detail({ id }: { id: string }) {
               </div>
             )}
           </Paper>
+          {!blocked && (
+            <IncidentHistory
+              id={id}
+              window={window}
+              page={incidentPage}
+              onPageChange={(nextPage) => changePage('incidentPage', nextPage)}
+            />
+          )}
           <Paper withBorder component="section" aria-label="Histórico de verificações">
             <Group justify="space-between" p="lg">
               <div>
@@ -300,7 +317,7 @@ function Detail({ id }: { id: string }) {
                   variant="default"
                   size="xs"
                   disabled={page === 1}
-                  onClick={() => setParams({ ...window, page: String(page - 1) })}
+                  onClick={() => changePage('page', page - 1)}
                 >
                   Anterior
                 </Button>
@@ -308,7 +325,7 @@ function Detail({ id }: { id: string }) {
                   variant="default"
                   size="xs"
                   disabled={!checks.data || page * 20 >= checks.data.total || page >= 501}
-                  onClick={() => setParams({ ...window, page: String(page + 1) })}
+                  onClick={() => changePage('page', page + 1)}
                 >
                   Próxima
                 </Button>

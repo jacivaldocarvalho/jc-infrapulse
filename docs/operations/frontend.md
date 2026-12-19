@@ -61,6 +61,11 @@ Vitest runs rule and component tests with Testing Library and MSW.
 - `/status` reports the latest overall check. Metrics and history use an explicit
   `[start, end)` window of at most 90 days. Dates are sent in UTC and displayed
   in the browser's local time zone, which the labels indicate.
+- The incident history shares the detail page's selected window and uses a
+  separate page number in the URL. It shows observed failure runs, recovery,
+  duration, and gaps. A 422 response prompts the user to narrow the window.
+  These intervals summarize retained observations and cannot establish
+  continuous downtime.
 - Availability is the share of UP checks, without time weighting. With no checks,
   availability and durations are absent and displayed as `—`.
 - Mean and p95 include all non-null durations, including failed checks. The
@@ -102,7 +107,7 @@ read-only, with ephemeral `/tmp` and `no-new-privileges`. The `/healthz` endpoin
 belongs to Nginx and checks the static server; it does not replace FastAPI readiness.
 
 The proxy allows only the service collection, UUID resource, and
-overview/status/checks/metrics reads. It does not forward `/health`, `/ready`, `/docs`, OpenAPI, metrics listeners,
+overview/status/checks/metrics/incidents reads. It does not forward `/health`, `/ready`, `/docs`, OpenAPI, metrics listeners,
 or operational services. Methods are also limited by route. SPA pages fall back to
 `index.html` for direct navigation and reloads. Nginx sets CSP, anti-frame,
 nosniff, and referrer-policy headers; JSON logs exclude URL, query, body, and headers.

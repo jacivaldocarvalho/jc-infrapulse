@@ -26,5 +26,8 @@ export function overviewWithService(present: boolean): ServiceOverview {
   };
 }
 export const server = setupServer(
+  http.get('*/api/v1/services/:id/incidents', () =>
+    HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0 }),
+  ),
   http.get('*/api/v1/services/overview', () => HttpResponse.json(overviewWithService(false))),
 );

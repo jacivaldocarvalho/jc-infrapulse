@@ -31,6 +31,31 @@ export function useChecks(id: string, window: Window, page: number, enabled: boo
     ...historical,
   });
 }
+export const INCIDENT_PAGE_SIZE = 20;
+export const INCIDENT_LAST_PAGE = 10_000 / INCIDENT_PAGE_SIZE + 1;
+
+export function useIncidents(id: string, window: Window, page: number) {
+  const client = useQueryClient();
+  const deletions = useServiceDeletions();
+  return useQuery({
+    queryKey: ['monitoring', id, 'incidents', window, page],
+    queryFn: ({ signal }) =>
+      serviceRead(client, id, () =>
+        api.incidents(
+          id,
+          {
+            ...window,
+            limit: INCIDENT_PAGE_SIZE,
+            offset: (page - 1) * INCIDENT_PAGE_SIZE,
+          },
+          signal,
+        ),
+      ),
+    enabled: !deletions.pending.has(id) && !deletions.removed.has(id),
+    ...historical,
+  });
+}
+
 export function useSeries(id: string, window: Window) {
   const client = useQueryClient();
   const deletions = useServiceDeletions();

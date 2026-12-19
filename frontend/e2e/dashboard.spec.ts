@@ -74,6 +74,12 @@ test('historical metrics, distinct p95, chart windows and pagination', async ({
   await expect(page.getByText('80 %', { exact: true })).toBeVisible();
   await expect(page.getByText('32,8 ms', { exact: true })).toBeVisible();
   await expect(page.getByText('Ⅱ Inativo', { exact: true })).toBeVisible();
+  const incidents = page.getByRole('region', { name: 'Incidentes observados', exact: true });
+  const incident = incidents.getByRole('row', { name: /Aberto no período/ });
+  await expect(incident).toBeVisible();
+  await expect(incident.getByRole('cell', { name: '240 s', exact: true })).toBeVisible();
+  await expect(incident.getByRole('cell', { name: '60 s', exact: true })).toBeVisible();
+  await expect(incident.getByRole('cell', { name: '5', exact: true })).toBeVisible();
   const history = page.getByRole('region', { name: 'Histórico de verificações', exact: true });
   await expect(history.locator('tbody tr')).toHaveCount(20);
   await history.getByRole('button', { name: 'Próxima', exact: true }).click();
@@ -140,12 +146,16 @@ test('proxy allowlist and SSRF policy preserve internal boundaries', async ({ re
     '/worker',
     '/api/v1/admin',
     '/api/v1/services/not-a-uuid/status',
+    '/api/v1/services/not-a-uuid/incidents',
+    `/api/v1/services/${payments}/incidents/extra`,
   ]) {
     expect((await request.get(path)).status(), path).toBe(404);
   }
   expect((await request.put('/api/v1/services', { data: {} })).status()).toBe(403);
   expect((await request.get('/api/v1/services/overview')).status()).toBe(200);
   expect((await request.post('/api/v1/services/overview', { data: {} })).status()).toBe(403);
+  expect((await request.get(`/api/v1/services/${payments}/incidents`)).status()).toBe(200);
+  expect((await request.post(`/api/v1/services/${payments}/incidents`)).status()).toBe(403);
   const rejected = await request.post('/api/v1/services', {
     data: { name: 'Blocked metadata', url: 'http://169.254.169.254/' },
   });

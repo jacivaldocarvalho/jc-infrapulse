@@ -61,6 +61,18 @@ export const api = {
       }),
     );
   },
+  async incidents(
+    id: string,
+    query: Window & { limit: number; offset: number },
+    signal: AbortSignal,
+  ) {
+    return unwrap(
+      await client.GET('/api/v1/services/{service_id}/incidents', {
+        params: { path: { service_id: id }, query },
+        signal,
+      }),
+    );
+  },
   async create(body: ServiceInput) {
     return unwrap(await client.POST('/api/v1/services', { body }));
   },
