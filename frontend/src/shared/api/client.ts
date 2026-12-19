@@ -2,7 +2,10 @@ import createClient from 'openapi-fetch';
 import type { components, paths } from './generated';
 import { ApiError } from './errors';
 import { createLimiter } from '../lib/limiter';
-export type ServicePage = components['schemas']['ServicePage'];
+export type ServiceOverview = components['schemas']['ServiceOverviewPage'];
+export type OverviewQuery = NonNullable<
+  paths['/api/v1/services/overview']['get']['parameters']['query']
+>;
 export type Service = components['schemas']['ServiceResponse'];
 export type ServiceInput = components['schemas']['ServiceCreate'];
 export type ServicePatch = components['schemas']['ServiceUpdate'];
@@ -19,11 +22,8 @@ function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T
   return result.data as T;
 }
 export const api = {
-  async services(
-    query: { limit: number; offset: number; is_active?: boolean },
-    signal: AbortSignal,
-  ) {
-    return unwrap(await client.GET('/api/v1/services', { params: { query }, signal }));
+  async overview(query: OverviewQuery, signal: AbortSignal) {
+    return unwrap(await client.GET('/api/v1/services/overview', { params: { query }, signal }));
   },
   async service(id: string, signal: AbortSignal) {
     return unwrap(

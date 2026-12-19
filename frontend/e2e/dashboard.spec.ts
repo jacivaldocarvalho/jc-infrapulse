@@ -109,15 +109,15 @@ test('visible scope, filtering, pagination and stale update errors', async ({ pa
   await expect(page.getByText('24', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('× DOWN 1', { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('dashboard-light.png'), fullPage: true });
-  await page.route(`**/api/v1/services/${payments}/status`, (route) =>
+  await page.route('**/api/v1/services/overview?*', (route) =>
     route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }),
   );
   await page.getByRole('button', { name: '↻ Atualizar', exact: true }).click();
   await expect(
     page.getByText('⚠ Erro de atualização · dados desatualizados', { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText('× DOWN 0', { exact: true })).toBeVisible();
-  await expect(page.getByText('⚠ Erro de atualização 1', { exact: true })).toBeVisible();
+  await expect(page.getByText('× DOWN 1', { exact: true })).toBeVisible();
+  await page.unroute('**/api/v1/services/overview?*');
   await page.getByRole('button', { name: 'Próxima', exact: true }).click();
   await expect(page.getByText('Contagens parciais', { exact: false })).toContainText(
     '4 registros carregados',
@@ -144,6 +144,8 @@ test('proxy allowlist and SSRF policy preserve internal boundaries', async ({ re
     expect((await request.get(path)).status(), path).toBe(404);
   }
   expect((await request.put('/api/v1/services', { data: {} })).status()).toBe(403);
+  expect((await request.get('/api/v1/services/overview')).status()).toBe(200);
+  expect((await request.post('/api/v1/services/overview', { data: {} })).status()).toBe(403);
   const rejected = await request.post('/api/v1/services', {
     data: { name: 'Blocked metadata', url: 'http://169.254.169.254/' },
   });

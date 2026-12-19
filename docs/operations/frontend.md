@@ -47,10 +47,12 @@ Vitest runs rule and component tests with Testing Library and MSW.
 
 ## Interface semantics
 
-- Global inventory: total, active, and inactive counts obtained from `total` in
-  three list queries with `limit=1`. These calls do not form a transactional snapshot.
-- UP/DOWN/no data: exclusive counts for services on the visible page. Services
-  with pending queries or failed refreshes are identified separately.
+- The dashboard and service list use one `/api/v1/services/overview` request
+  per page or refresh. The dashboard's global inventory, the filtered total, and
+  the displayed rows share a database snapshot.
+- UP/DOWN/no data counts describe the visible page. Name, activity, state,
+  page size, and page number are represented in the URL. Changing filters or
+  page size returns to the first page.
 - UP corresponds only to the `UP` enum value. All other technical results appear
   as DOWN, with the original cause retained in history and details.
 - Inactive is a registry property independent of the latest result.
@@ -69,10 +71,12 @@ Vitest runs rule and component tests with Testing Library and MSW.
 
 ## Refresh and cache
 
-Lists and global inventory refresh every 30 seconds. Status is queried only for
-visible services; inactive services are not polled for status. Refresh can be
-paused. The library pauses polling in hidden tabs, and requests receive the
-query's AbortSignal. The shared queue removes canceled work before network access.
+The overview refreshes every 30 seconds. The detail page queries its service's
+status separately and polls it while monitoring is active. Automatic refresh
+can be paused. The library pauses polling in hidden tabs, and requests receive
+the query's AbortSignal. After deletion, the overview cache hides the removed
+row and revalidates the totals. The shared chart queue removes canceled work
+before network access.
 
 Metrics, history, and charts use fixed windows, without polling or focus/reconnection
 refetch. The “Refresh period to now” button explicitly advances the window.
@@ -82,9 +86,9 @@ not a guarantee of database immutability. A new window or browser reload fetches
 current data. Mutations invalidate related service and monitoring caches;
 deletion removes caches for the deleted service.
 
-Pagination uses offsets. New checks may shift results between requests; the fixed
-window reduces shifts caused by passing time. The API's `offset=10000` limit is
-respected; narrow the period to reach data beyond it.
+Pagination uses offsets. The overview and check history cap offsets at
+`10000`. Narrow the service filters or history period to reach records beyond
+that limit. Concurrent changes can shift records between page requests.
 
 ## Container and security
 
@@ -97,8 +101,8 @@ only `api_access`, without PostgreSQL or telemetry networks. Its filesystem is
 read-only, with ephemeral `/tmp` and `no-new-privileges`. The `/healthz` endpoint
 belongs to Nginx and checks the static server; it does not replace FastAPI readiness.
 
-The proxy allows only the service collection, UUID resource, and status/checks/metrics
-reads. It does not forward `/health`, `/ready`, `/docs`, OpenAPI, metrics listeners,
+The proxy allows only the service collection, UUID resource, and
+overview/status/checks/metrics reads. It does not forward `/health`, `/ready`, `/docs`, OpenAPI, metrics listeners,
 or operational services. Methods are also limited by route. SPA pages fall back to
 `index.html` for direct navigation and reloads. Nginx sets CSP, anti-frame,
 nosniff, and referrer-policy headers; JSON logs exclude URL, query, body, and headers.
@@ -148,8 +152,7 @@ can be opened with `npx playwright show-report frontend/playwright-report`.
 
 ## Limitations
 
-The API has no text search, configurable sorting, global status filter, or global
-UP/DOWN summary. The interface does not simulate those features from one page.
+The API uses a fixed sort order and supplies no global UP/DOWN counts.
 Charts cost 12 queries per service/period combination; a future batch aggregation
 extension will require contract approval. There is no authentication, WebSocket,
 external notification, or direct browser query to Prometheus.

@@ -1,6 +1,6 @@
 import { CancelledError, type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useState, useSyncExternalStore } from 'react';
-import type { Service, ServicePage } from '../../shared/api/client';
+import type { ServiceOverview } from '../../shared/api/client';
 
 type Snapshot = { pending: ReadonlySet<string>; removed: ReadonlySet<string> };
 function createState() {
@@ -75,34 +75,20 @@ export function useServiceAccess(id: string) {
     blocked: snapshot.pending.has(id) || (snapshot.removed.has(id) && !entry.allowRemoved),
   };
 }
-export function removeDeletedItems(client: QueryClient, page: ServicePage): ServicePage {
+export function removeDeletedItems(client: QueryClient, page: ServiceOverview): ServiceOverview {
   const removed = deletionState(client).getSnapshot().removed;
   const items = page.items.filter((item) => !removed.has(item.id));
-  return items.length === page.items.length
-    ? page
-    : { ...page, items, total: Math.max(0, page.total - (page.items.length - items.length)) };
-}
-export function removeServiceFromLists(client: QueryClient, service: Service) {
-  for (const [key, page] of client.getQueriesData<ServicePage>({
-    queryKey: ['services', 'list'],
-  })) {
-    if (!page) continue;
-    const filter = (key[2] as { isActive?: boolean }).isActive;
-    if (filter !== undefined && filter !== service.is_active) continue;
-    client.setQueryData<ServicePage>(key, {
-      ...page,
-      items: page.items.filter((item) => item.id !== service.id),
-      total: Math.max(0, page.total - 1),
-    });
-  }
-  for (const [key, page] of client.getQueriesData<ServicePage>({
-    queryKey: ['services', 'total'],
-  })) {
-    if (!page || (key[2] !== 'all' && key[2] !== service.is_active)) continue;
-    client.setQueryData<ServicePage>(key, {
-      ...page,
-      items: page.items.filter((item) => item.id !== service.id),
-      total: Math.max(0, page.total - 1),
-    });
-  }
+  const count = page.items.length - items.length;
+  if (count === 0) return page;
+  const active = page.items.filter((item) => item.is_active && removed.has(item.id)).length;
+  return {
+    ...page,
+    items,
+    total: Math.max(0, page.total - count),
+    inventory: {
+      total: Math.max(0, page.inventory.total - count),
+      active: Math.max(0, page.inventory.active - active),
+      paused: Math.max(0, page.inventory.paused - (count - active)),
+    },
+  };
 }

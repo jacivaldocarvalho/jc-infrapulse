@@ -1,25 +1,16 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type Service } from '../../shared/api/client';
+import { api, type OverviewQuery, type Service } from '../../shared/api/client';
 import {
   removeDeletedItems,
   serviceRead,
   useServiceAccess,
   useServiceDeletions,
 } from './deletion-state';
-export function useServices(
-  limit: number,
-  offset: number,
-  isActive: boolean | undefined,
-  live: boolean,
-) {
+export function useServiceOverview(filters: OverviewQuery, live: boolean) {
   const client = useQueryClient();
   return useQuery({
-    queryKey: ['services', 'list', { limit, offset, isActive }],
-    queryFn: async ({ signal }) =>
-      removeDeletedItems(
-        client,
-        await api.services({ limit, offset, is_active: isActive }, signal),
-      ),
+    queryKey: ['services', 'overview', filters],
+    queryFn: async ({ signal }) => removeDeletedItems(client, await api.overview(filters, signal)),
     refetchInterval: live ? 30_000 : false,
   });
 }
@@ -44,19 +35,5 @@ export function useService(id: string) {
     queryFn: ({ signal }) =>
       serviceRead(client, id, () => api.service(id, signal), access.allowRemoved),
     enabled: !access.blocked,
-  });
-}
-export function useGlobalTotals(live: boolean) {
-  const client = useQueryClient();
-  return useQueries({
-    queries: [undefined, true, false].map((isActive) => ({
-      queryKey: ['services', 'total', isActive ?? 'all'],
-      queryFn: async ({ signal }: { signal: AbortSignal }) =>
-        removeDeletedItems(
-          client,
-          await api.services({ limit: 1, offset: 0, is_active: isActive }, signal),
-        ),
-      refetchInterval: live ? 30_000 : false,
-    })),
   });
 }

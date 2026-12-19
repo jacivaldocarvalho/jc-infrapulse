@@ -31,6 +31,6 @@ describe('real contract client', () => {
   it('cancels obsolete requests', async () => {
     const controller = new AbortController();
     controller.abort();
-    await expect(api.services({ limit: 20, offset: 0 }, controller.signal)).rejects.toThrow();
+    await expect(api.overview({ limit: 20, offset: 0 }, controller.signal)).rejects.toThrow();
   });
 });

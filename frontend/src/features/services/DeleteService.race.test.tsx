@@ -5,11 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { Button, Text } from '@mantine/core';
 import { Link, Route, Routes } from 'react-router';
 import { DeleteService } from './DeleteService';
-import { useServices, useVisibleStatuses } from './queries';
+import { useServiceOverview, useVisibleStatuses } from './queries';
 import ServiceDetailPage from '../../pages/ServiceDetailPage';
 import ServicesPage from '../../pages/ServicesPage';
 import { renderPage } from '../../test/render';
-import { server, service } from '../../test/server';
+import { overviewWithService, server, service } from '../../test/server';
 
 const other = { ...service, id: '2bcab680-66ce-4e10-80ca-c08a2741cb02', name: 'Other API' };
 function PollingHarness() {
@@ -28,7 +28,7 @@ function PollingHarness() {
   );
 }
 function SlowListDestination() {
-  useServices(20, 0, undefined, false);
+  useServiceOverview({ limit: 20, offset: 0 }, false);
   return (
     <>
       <Text>List destination</Text>
@@ -54,17 +54,12 @@ describe('deletion query coordination', () => {
       releaseList = resolve;
     });
     server.use(
-      http.get('*/api/v1/services', async () => {
+      http.get('*/api/v1/services/overview', async () => {
         if (deleted) {
           refetchStarted = true;
           await listGate;
         }
-        return HttpResponse.json({
-          items: deleted ? [] : [service],
-          total: deleted ? 0 : 1,
-          limit: 20,
-          offset: 0,
-        });
+        return HttpResponse.json(overviewWithService(true));
       }),
       http.get('*/api/v1/services/:id/status', () => {
         if (deleted) statusAfterDelete++;
@@ -94,7 +89,7 @@ describe('deletion query coordination', () => {
       expect(statusAfterDelete).toBe(0);
       expect(screen.queryByRole('link', { name: service.name })).not.toBeInTheDocument();
       releaseList();
-      await screen.findByText('Nenhum serviço encontrado');
+      await screen.findByText('Nenhum serviço cadastrado');
       expect(statusAfterDelete).toBe(0);
     } finally {
       releaseList();
@@ -206,26 +201,12 @@ describe('deletion lifecycle regressions', () => {
   });
 
   it('preserves the row and resumes queries after a failed DELETE, then allows retry', async () => {
-    let statusCalls = 0;
     let fail = true;
     let deleted = false;
     server.use(
-      http.get('*/api/v1/services', () =>
-        HttpResponse.json({
-          items: deleted ? [] : [service],
-          total: deleted ? 0 : 1,
-          limit: 20,
-          offset: 0,
-        }),
+      http.get('*/api/v1/services/overview', () =>
+        HttpResponse.json(overviewWithService(!deleted)),
       ),
-      http.get('*/api/v1/services/:id/status', () => {
-        statusCalls++;
-        return HttpResponse.json({
-          service_id: service.id,
-          last_status: 'UP',
-          last_checked_at: service.created_at,
-        });
-      }),
       http.delete('*/api/v1/services/:id', () => {
         if (fail) return new HttpResponse(null, { status: 503 });
         deleted = true;
@@ -234,22 +215,17 @@ describe('deletion lifecycle regressions', () => {
     );
     const { client } = renderPage(<ServicesPage />);
     await screen.findByText('✓ UP 1');
-    const before = statusCalls;
     await userEvent.click(screen.getByRole('button', { name: `Excluir ${service.name}` }));
     await userEvent.click(await screen.findByRole('button', { name: 'Excluir definitivamente' }));
     await screen.findByRole('alert');
-    await waitFor(() => expect(statusCalls).toBeGreaterThan(before));
     expect(screen.getByRole('link', { name: service.name })).toBeInTheDocument();
     expect(
-      client.getQueryData<{ total: number }>([
-        'services',
-        'list',
-        { limit: 20, offset: 0, isActive: undefined },
-      ])?.total,
+      client.getQueryData<{ total: number }>(['services', 'overview', { limit: 20, offset: 0 }])
+        ?.total,
     ).toBe(1);
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Excluir definitivamente' }));
-    await screen.findByText('Nenhum serviço encontrado');
+    await screen.findByText('Nenhum serviço cadastrado');
     client.clear();
   });
 
@@ -262,17 +238,12 @@ describe('deletion lifecycle regressions', () => {
       releaseList = resolve;
     });
     server.use(
-      http.get('*/api/v1/services', async () => {
+      http.get('*/api/v1/services/overview', async () => {
         if (deleted) {
           revalidating = true;
           await gate;
         }
-        return HttpResponse.json({
-          items: deleted ? [] : [service],
-          total: deleted ? 0 : 1,
-          limit: 20,
-          offset: 0,
-        });
+        return HttpResponse.json(overviewWithService(!deleted));
       }),
       http.get('*/api/v1/services/:id', () => {
         if (deleted) postDeleteReads++;
