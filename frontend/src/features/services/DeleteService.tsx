@@ -3,7 +3,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, type Service } from '../../shared/api/client';
 import { ErrorNotice } from '../../shared/ui/Feedback';
-import { deletionState, removeServiceFromLists, useServiceDeletions } from './deletion-state';
+import {
+  type CachedServiceOverview,
+  deletionState,
+  removeDeletedItems,
+  useServiceDeletions,
+} from './deletion-state';
 export function DeleteService({
   service,
   onDeleted,
@@ -35,21 +40,25 @@ export function DeleteService({
     },
     onSuccess: async () => {
       // A pre-delete list response must never restore the removed row or its observers.
-      await Promise.all([
-        client.cancelQueries({ queryKey: ['services', 'list'] }),
-        client.cancelQueries({ queryKey: ['services', 'total'] }),
-        cancelService(),
-      ]);
       state.complete(service.id);
-      removeServiceFromLists(client, service);
+      const overviewKey = ['services', 'overview'];
+      await Promise.all([client.cancelQueries({ queryKey: overviewKey }), cancelService()]);
+      for (const [key, data] of client.getQueriesData<CachedServiceOverview>({
+        queryKey: overviewKey,
+      })) {
+        if (!data) continue;
+        // A deleted service may have matched a filter outside this cached page.
+        client.setQueryData(
+          key,
+          removeDeletedItems(client, { ...data, total: null, inventory: null }),
+          { updatedAt: client.getQueryState(key)?.dataUpdatedAt },
+        );
+      }
       setOpened(false);
       onDeleted?.();
       client.removeQueries({ queryKey: ['monitoring', service.id] });
       client.removeQueries({ queryKey: ['services', 'detail', service.id] });
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ['services', 'list'] }),
-        client.invalidateQueries({ queryKey: ['services', 'total'] }),
-      ]);
+      await client.invalidateQueries({ queryKey: overviewKey });
     },
     onError: (_error, _variables, context) => {
       if (!context?.started) return;

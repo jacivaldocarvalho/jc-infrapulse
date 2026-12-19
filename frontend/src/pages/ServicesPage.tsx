@@ -6,22 +6,36 @@ import {
   Paper,
   Select,
   SimpleGrid,
+  Skeleton,
   Stack,
   Table,
   Text,
+  TextInput,
   Title,
 } from '@mantine/core';
 import { Link, useSearchParams } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useGlobalTotals, useServices, useVisibleStatuses } from '../features/services/queries';
-import { dateTime, pageNumber, stateLabel } from '../shared/lib/presentation';
+import { useDebouncedCallback } from '@mantine/hooks';
+import { useServiceOverview } from '../features/services/queries';
+import { dateTime, formatDuration, pageNumber, stateLabel } from '../shared/lib/presentation';
 import { Empty, ErrorNotice, Loading, Updated } from '../shared/ui/Feedback';
 import { StatusBadge } from '../shared/ui/StatusBadge';
-import { useServiceDeletions } from '../features/services/deletion-state';
+import type { ServiceOverview } from '../shared/api/client';
 import { DeleteService } from '../features/services/DeleteService';
-function GlobalTotals({ live }: { live: boolean }) {
-  const totals = useGlobalTotals(live);
+const MAX_OFFSET = 10_000;
+
+function GlobalTotals({
+  inventory,
+  loading,
+}: {
+  inventory?: ServiceOverview['inventory'] | null;
+  loading: boolean;
+}) {
+  const totals = [
+    { label: 'Serviços cadastrados', value: inventory?.total },
+    { label: 'Monitoramento ativo', value: inventory?.active },
+    { label: 'Monitoramento inativo', value: inventory?.paused },
+  ];
   return (
     <section aria-label="Indicadores globais">
       <Group mb="sm">
@@ -33,60 +47,73 @@ function GlobalTotals({ live }: { live: boolean }) {
         </Badge>
       </Group>
       <SimpleGrid cols={{ base: 1, xs: 3 }}>
-        {totals.map((query, index) => (
-          <Paper key={index} withBorder p="lg">
+        {totals.map(({ label, value }) => (
+          <Paper key={label} withBorder p="lg" className="surface-card">
             <Text size="sm" c="dimmed">
-              {['Serviços cadastrados', 'Monitoramento ativo', 'Monitoramento inativo'][index]}
+              {label}
             </Text>
-            <div className="metric-value">{query.isPending ? '…' : (query.data?.total ?? '—')}</div>
-            {query.isError && (
-              <Text size="xs" c="red">
-                ⚠ Erro de atualização{query.data ? ' · dados desatualizados' : ''}
-              </Text>
-            )}
+            <div className="metric-value">
+              {loading ? <Skeleton height={32} w={60} aria-hidden="true" /> : (value ?? '—')}
+            </div>
           </Paper>
         ))}
       </SimpleGrid>
-      <Text size="xs" c="dimmed" mt="xs">
-        Totais consultados separadamente; alterações concorrentes podem causar diferença momentânea.
-      </Text>
     </section>
   );
 }
 export default function ServicesPage({ dashboard = false }: { dashboard?: boolean }) {
-  const queryClient = useQueryClient();
-  const deletions = useServiceDeletions();
   const [params, setParams] = useSearchParams();
   const [live, setLive] = useState(true);
-  const page = pageNumber(params.get('page'), 1);
-  const limit = [10, 20, 50].includes(Number(params.get('limit')))
-    ? Number(params.get('limit'))
-    : 20;
-  const activity = params.get('activity') ?? 'all';
+  const limitParam = Number(params.get('limit'));
+  const limit = [10, 20, 50].includes(limitParam) ? limitParam : 20;
+  const maxPage = Math.floor(MAX_OFFSET / limit) + 1;
+  const page = Math.min(pageNumber(params.get('page'), 1), maxPage);
+  const offset = (page - 1) * limit;
+  const activity = params.get('activity');
   const isActive = activity === 'active' ? true : activity === 'inactive' ? false : undefined;
-  const list = useServices(limit, (page - 1) * limit, isActive, live);
+  const name = (params.get('name') ?? '').replaceAll('\0', '').slice(0, 120);
+  const [nameDraft, setNameDraft] = useState({ source: name, value: name });
+  if (nameDraft.source !== name) setNameDraft({ source: name, value: name });
+  const searchName = nameDraft.source === name ? nameDraft.value : name;
+  const stateParam = params.get('state');
+  const state =
+    stateParam === 'up' || stateParam === 'failing' || stateParam === 'unchecked'
+      ? stateParam
+      : undefined;
+  const list = useServiceOverview(
+    { limit, offset, is_active: isActive, name: name || undefined, state },
+    live,
+  );
   const services = list.data?.items ?? [];
-  const statuses = useVisibleStatuses(services, live);
+  const total = list.data?.total;
+  const inventory = list.data?.inventory;
   const count = (label: string) =>
-    statuses.filter(
-      (query) =>
-        query.data !== undefined && !query.isError && stateLabel(query.data.last_status) === label,
-    ).length;
-  const failures = statuses.filter((query) => query.isError).length;
-  const pending = statuses.filter((query) => query.isPending).length;
-  const updateParams = (key: string, value: string) => {
+    list.data
+      ? services.filter((service) => stateLabel(service.last_status) === label).length
+      : '—';
+  const writeParams = (key: string, value: string, pendingName?: string) => {
     const next = new URLSearchParams(params);
-    next.set(key, value);
+    if (value === '' || (key !== 'name' && value === 'all')) next.delete(key);
+    else next.set(key, value);
+    if (pendingName !== undefined) {
+      if (pendingName) next.set('name', pendingName);
+      else next.delete('name');
+    }
+    if (next.toString() === params.toString()) return;
     if (key !== 'page') next.set('page', '1');
-    setParams(next);
+    setParams(next, { replace: key === 'name' });
+  };
+  const applyName = useDebouncedCallback((value: string, source: string) => {
+    if (source === name && value !== name) writeParams('name', value);
+  }, 350);
+  const updateParams = (key: string, value: string) => {
+    if (key !== 'page' && searchName !== name) {
+      applyName.cancel();
+      writeParams(key, value, searchName);
+    } else writeParams(key, value);
   };
   const refresh = () => {
-    void queryClient.refetchQueries({ queryKey: ['services'], type: 'active' });
-    statuses.forEach((query, index) => {
-      if (deletions.pending.has(services[index].id) || deletions.removed.has(services[index].id))
-        return;
-      void query.refetch();
-    });
+    void list.refetch();
   };
   return (
     <Stack gap="xl">
@@ -110,8 +137,8 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
           Novo serviço
         </Button>
       </Group>
-      {dashboard && <GlobalTotals live={live} />}
-      <Paper withBorder p="lg">
+      {dashboard && <GlobalTotals inventory={inventory} loading={list.isPending} />}
+      <Paper withBorder p="lg" className="surface-card">
         <Group justify="space-between" mb="md">
           <div>
             <Title order={2} size="h4">
@@ -133,23 +160,31 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
               ◌ Sem dados {count('Sem dados')}
             </Badge>
             <Badge color="gray" variant="outline">
-              Ⅱ Inativos {services.filter((s) => !s.is_active).length}
+              Ⅱ Inativos {list.data ? services.filter((s) => !s.is_active).length : '—'}
             </Badge>
-            {pending > 0 && <Badge color="gray">Carregando {pending}</Badge>}
-            {failures > 0 && <Badge color="orange">⚠ Erro de atualização {failures}</Badge>}
           </Group>
         </Group>
         <Text size="xs" c="dimmed">
-          Atividade é independente do último resultado. Falhas de consulta não contam como DOWN ou
-          sem dados.
+          Atividade é independente do último resultado.
         </Text>
       </Paper>
-      <Paper withBorder>
-        <Group justify="space-between" p="lg">
+      <Paper withBorder className="surface-card">
+        <Group justify="space-between" p="lg" className="filter-panel">
           <Group align="flex-end">
+            <TextInput
+              label="Nome"
+              value={searchName}
+              maxLength={120}
+              onChange={(event) => {
+                const value = event.currentTarget.value.replaceAll('\0', '');
+                setNameDraft({ source: name, value });
+                applyName(value, name);
+              }}
+            />
             <Select
               label="Atividade"
-              value={['all', 'active', 'inactive'].includes(activity) ? activity : 'all'}
+              allowDeselect={false}
+              value={isActive === undefined ? 'all' : activity}
               data={[
                 { value: 'all', label: 'Todos' },
                 { value: 'active', label: 'Ativos' },
@@ -159,7 +194,21 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
               w={155}
             />
             <Select
+              label="Último estado"
+              allowDeselect={false}
+              value={state ?? 'all'}
+              data={[
+                { value: 'all', label: 'Todos' },
+                { value: 'up', label: 'UP' },
+                { value: 'failing', label: 'Com falha' },
+                { value: 'unchecked', label: 'Sem dados' },
+              ]}
+              onChange={(value) => updateParams('state', value ?? 'all')}
+              w={155}
+            />
+            <Select
               label="Por página"
+              allowDeselect={false}
               value={String(limit)}
               data={['10', '20', '50']}
               onChange={(value) => updateParams('limit', value ?? '20')}
@@ -182,21 +231,45 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
             <ErrorNotice error={list.error} retry={refresh} stale={!!list.data} />
           </div>
         )}
+        {total === null && (
+          <Text size="sm" c="dimmed" px="lg" role="status">
+            Totais indisponíveis até a próxima atualização bem-sucedida.
+          </Text>
+        )}
         {list.isPending ? (
           <Loading />
         ) : list.data && services.length === 0 ? (
           <Empty
-            title={page > 1 ? 'Nenhum serviço nesta página' : 'Nenhum serviço encontrado'}
+            title={
+              inventory?.total === 0
+                ? 'Nenhum serviço cadastrado'
+                : total === 0
+                  ? 'Nenhum serviço encontrado'
+                  : 'Nenhum serviço nesta página'
+            }
             description={
-              page > 1
-                ? 'Volte à primeira página ou ajuste os filtros.'
-                : 'Cadastre um serviço ou ajuste o filtro de atividade.'
+              inventory?.total === 0
+                ? 'Cadastre um serviço para começar o monitoramento.'
+                : total === 0
+                  ? 'Ajuste os filtros para encontrar serviços.'
+                  : 'Volte à primeira página ou ajuste os filtros.'
             }
           />
         ) : (
           list.data && (
-            <Table.ScrollContainer minWidth={780}>
-              <Table verticalSpacing="md" horizontalSpacing="lg" highlightOnHover>
+            <Table.ScrollContainer
+              minWidth={780}
+              type="native"
+              tabIndex={0}
+              role="region"
+              aria-label="Tabela de serviços"
+            >
+              <Table
+                className="data-table"
+                verticalSpacing="md"
+                horizontalSpacing="lg"
+                highlightOnHover
+              >
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>Serviço</Table.Th>
@@ -207,78 +280,56 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
-                  {services.map((service, index) => {
-                    const status = statuses[index];
-                    return (
-                      <Table.Tr key={service.id}>
-                        <Table.Td>
-                          <Link className="service-link" to={`/services/${service.id}`}>
-                            {service.name}
-                          </Link>
-                          <Text size="xs" c="dimmed" maw={290} truncate title={service.url}>
-                            {service.url}
+                  {services.map((service) => (
+                    <Table.Tr key={service.id}>
+                      <Table.Td>
+                        <Link className="service-link" to={`/services/${service.id}`}>
+                          {service.name}
+                        </Link>
+                        <Text size="xs" c="dimmed" maw={290} truncate title={service.url}>
+                          {service.url}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <StatusBadge status={service.last_status} active={service.is_active} />
+                        {service.last_status && service.last_status !== 'UP' && (
+                          <Text size="xs" c="dimmed" mt={4}>
+                            {service.last_status}
                           </Text>
-                        </Table.Td>
-                        <Table.Td>
-                          {status.isPending ? (
-                            <Text size="xs">Carregando…</Text>
-                          ) : status.data ? (
-                            <StatusBadge
-                              status={status.data.last_status}
-                              active={service.is_active}
-                            />
-                          ) : (
-                            <Badge color="orange">⚠ Erro de atualização</Badge>
-                          )}
-                          {!status.data && !service.is_active && (
-                            <Badge color="gray" variant="outline">
-                              Ⅱ Inativo
-                            </Badge>
-                          )}
-                          {status.isError && status.data && (
-                            <Text size="xs" c="orange">
-                              ⚠ Erro de atualização · dados desatualizados
-                            </Text>
-                          )}
-                          {status.data?.last_status && status.data.last_status !== 'UP' && (
-                            <Text size="xs" c="dimmed" mt={4}>
-                              {status.data.last_status}
-                            </Text>
-                          )}
-                        </Table.Td>
-                        <Table.Td>
-                          <Text size="sm" className="mono">
-                            {dateTime(status.data?.last_checked_at)}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td>{service.check_interval_seconds} s</Table.Td>
-                        <Table.Td>
-                          <Group gap={4} wrap="nowrap">
-                            <Button
-                              component={Link}
-                              to={`/services/${service.id}/edit`}
-                              variant="subtle"
-                              size="xs"
-                              aria-label={`Editar ${service.name}`}
-                            >
-                              Editar
-                            </Button>
-                            <DeleteService service={service} />
-                          </Group>
-                        </Table.Td>
-                      </Table.Tr>
-                    );
-                  })}
+                        )}
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="sm" className="mono">
+                          {dateTime(service.last_checked_at)}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>{formatDuration(service.check_interval_seconds * 1000)}</Table.Td>
+                      <Table.Td>
+                        <Group gap={4} wrap="nowrap">
+                          <Button
+                            component={Link}
+                            to={`/services/${service.id}/edit`}
+                            variant="subtle"
+                            size="xs"
+                            aria-label={`Editar ${service.name}`}
+                          >
+                            Editar
+                          </Button>
+                          <DeleteService service={service} />
+                        </Group>
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
                 </Table.Tbody>
               </Table>
             </Table.ScrollContainer>
           )
         )}
         <Group p="lg" justify="space-between">
-          <Updated at={list.dataUpdatedAt} fetching={list.isFetching} />
+          {list.data && <Updated at={list.dataUpdatedAt} fetching={list.isFetching} />}
           <Group>
             <Text size="sm">
-              Página {page} · {list.data?.total ?? '—'} serviços no filtro
+              Página {page} · {total ?? '—'} serviços no filtro
             </Text>
             <Button
               size="xs"
@@ -291,12 +342,12 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
             <Button
               size="xs"
               variant="default"
-              disabled={!list.data || page * limit >= list.data.total}
+              disabled={total == null || page >= maxPage || page * limit >= total}
               onClick={() => updateParams('page', String(page + 1))}
             >
               Próxima
             </Button>
-            {page > 1 && services.length === 0 && (
+            {page > 1 && list.data && services.length === 0 && (
               <Button size="xs" onClick={() => updateParams('page', '1')}>
                 Primeira página
               </Button>

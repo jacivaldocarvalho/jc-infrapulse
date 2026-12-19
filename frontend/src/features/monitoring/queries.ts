@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type Window } from '../../shared/api/client';
+import { api, type CheckFilters, type Window } from '../../shared/api/client';
 import { splitWindow } from './windows';
 import { serviceRead, useServiceDeletions } from '../services/deletion-state';
 const historical = {
@@ -18,19 +18,50 @@ export function useMetrics(id: string, window: Window, enabled: boolean) {
     ...historical,
   });
 }
-export function useChecks(id: string, window: Window, page: number, enabled: boolean) {
+export function useChecks(
+  id: string,
+  window: Window,
+  page: number,
+  enabled: boolean,
+  filters: CheckFilters = {},
+) {
   const client = useQueryClient();
   const deletions = useServiceDeletions();
   return useQuery({
-    queryKey: ['monitoring', id, 'checks', window, page],
+    queryKey: ['monitoring', id, 'checks', window, page, filters],
     queryFn: ({ signal }) =>
       serviceRead(client, id, () =>
-        api.checks(id, { ...window, limit: 20, offset: (page - 1) * 20 }, signal),
+        api.checks(id, { ...window, ...filters, limit: 20, offset: (page - 1) * 20 }, signal),
       ),
     enabled: enabled && !deletions.pending.has(id) && !deletions.removed.has(id),
     ...historical,
   });
 }
+export const INCIDENT_PAGE_SIZE = 20;
+export const INCIDENT_LAST_PAGE = 10_000 / INCIDENT_PAGE_SIZE + 1;
+
+export function useIncidents(id: string, window: Window, page: number) {
+  const client = useQueryClient();
+  const deletions = useServiceDeletions();
+  return useQuery({
+    queryKey: ['monitoring', id, 'incidents', window, page],
+    queryFn: ({ signal }) =>
+      serviceRead(client, id, () =>
+        api.incidents(
+          id,
+          {
+            ...window,
+            limit: INCIDENT_PAGE_SIZE,
+            offset: (page - 1) * INCIDENT_PAGE_SIZE,
+          },
+          signal,
+        ),
+      ),
+    enabled: !deletions.pending.has(id) && !deletions.removed.has(id),
+    ...historical,
+  });
+}
+
 export function useSeries(id: string, window: Window) {
   const client = useQueryClient();
   const deletions = useServiceDeletions();

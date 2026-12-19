@@ -123,9 +123,42 @@ status for the period.
 
 | GET endpoint | Response |
 | --- | --- |
+| `/api/v1/services/overview` | Service rows, filtered total, global inventory, pagination |
+| `/api/v1/services/{id}/incidents` | Derived runs, total, pagination, and effective UTC window |
 | `/api/v1/services/{id}/checks` | `items`, `total`, `limit`, `offset` |
 | `/api/v1/services/{id}/metrics` | Counters, availability, mean, p95, latest result in the period |
 | `/api/v1/services/{id}/status` | `service_id`, `last_status`, `last_checked_at`, without a time window |
+
+`GET /api/v1/services/overview` returns service records with `last_status`
+and `last_checked_at`. It accepts a case-insensitive literal `name` substring
+(1–120 characters, excluding NUL), optional `is_active`, and optional `state`.
+Use `up` for a latest `UP`, `failing` for any other recorded status, or
+`unchecked` when both last-check fields are null. Paused services keep their
+last observed status. All supplied filters intersect.
+
+`total` counts matching services before pagination. `inventory` reports
+global `total`, `active`, and `paused` regardless of filters or page.
+The default limit is 20 (range 1–100) and the default offset is 0
+(range 0–10,000). Pages sort by `created_at`, then `id`. The latest
+check sorts by descending `checked_at`, then descending `id`.
+One PostgreSQL statement supplies a consistent snapshot per response,
+including empty pages. Separate page requests can observe concurrent changes.
+Status filtering requires inspecting the latest check for each matching
+candidate. Without a status filter, latest-check lookups run only for the page.
+
+The overview, check-history, and incident endpoints document both HTTP 422 response bodies
+in OpenAPI. Parameter validation returns a `detail` array. Query rules such
+as a NUL in the overview name or an incident window with too many checks
+return a `detail` string. Existing callers can continue using the original history parameters. The
+legacy service list, status, and metrics response shapes are unchanged.
+
+A disposable PostgreSQL 17 `EXPLAIN (ANALYZE, BUFFERS)` run with 5,000
+synthetic services and 100,000 checks used backward scans of
+`ix_check_results_service_checked_id` in both plans. At limit 20 and offset 0,
+execution took 1.89 ms without a state filter (20 index probes) and 8.88 ms
+with `state=failing` (5,000 probes). These are local, cache-hit SQL
+measurements. Production latency depends on data distribution, cache, load,
+and offset, and includes additional API and network overhead.
 
 History and metrics accept `start` and `end` in ISO 8601 with a time zone. Defaults
 are now minus 24 hours and now. Supply both bounds for a historical period. The
@@ -133,10 +166,73 @@ window must be positive and no longer than 90 days, using
 `start <= checked_at < end`. Responses are normalized to UTC.
 
 History: `limit` from 1 to 100, default 20; `offset` from 0 to 10000, default
-zero. Ordering is `checked_at DESC, id DESC`, and `total` covers the full window.
-Results persisted between requests may shift offset pages. Aggregate queries
-and the latest result use separate statements under READ COMMITTED; a concurrent
-write may appear between them. There is no snapshot across requests.
+zero. Ordering is `checked_at DESC, id DESC`, and `total` counts matching checks before pagination.
+Checks can be filtered by `status` (the exact check enum), `http_status_code`
+(100–599), and inclusive `min_latency_ms` and `max_latency_ms` bounds. Bounds
+must be finite and non-negative, with minimum no greater than maximum.
+A latency bound excludes checks with null latency. The filters intersect
+before counting or paginating. One PostgreSQL statement reads service existence,
+matching rows, and the filtered total, including when the page is empty.
+Concurrent changes can shift rows between requests. Metrics and incidents do
+not apply these check-history filters. Metrics aggregates and their latest
+result still use separate statements under READ COMMITTED.
+
+A disposable PostgreSQL 17 plan with 100,000 synthetic checks and offset
+10,000 took 14.06 ms without filters, using the existing index for the page.
+A combined status, HTTP code, and latency filter matched 4,619 rows and
+returned an empty page at the same offset in 32.53 ms. PostgreSQL chose
+parallel sequential scans for that count and page. These are synthetic SQL
+measurements and exclude API and network overhead.
+
+### Derived incidents
+
+`GET /api/v1/services/{id}/incidents` accepts the same UTC window and pagination
+as history. It returns `items`, `total`, `limit`, `offset`, `start`, and `end`.
+The total counts incidents represented by at least one failure in the window.
+It remains available when a page is empty.
+
+The endpoint walks persisted checks in ascending `(checked_at, id)` order.
+A run of non-UP checks closes at its first subsequent UP inside the window.
+An UP exactly at `end` is outside the window. A run without a recovery in
+the window has `is_open: true` and a null `recovered_at`. Each item carries
+`first_failure_id`, `first_failed_at`, `last_failed_at`, and `failure_count`.
+Items sort by descending first-failure time and ID. The ID identifies the
+first visible failure and can change with the selected window.
+
+`observed_duration_seconds` runs from the first visible failure to the
+recovery or, while open, to the last visible failure. `max_gap_seconds` is the
+largest interval between adjacent observations in that span and is null for
+a lone failure without recovery. Equal timestamps may produce zero intervals.
+The first run is marked `start_truncated` if the window starts with a failure
+and the last check before it was a failure or is unavailable. The predecessor
+only qualifies the boundary. It contributes no observations or duration.
+
+A pause can leave an open run or create gaps. Absent checks produce no
+incidents, and unavailable older history can obscure the start. Non-UP results
+reflect the probe's perspective, including transport and policy failures.
+Worker or persistence failures can leave gaps. Observed duration measures
+elapsed time between samples. It does not establish continuous downtime.
+
+One PostgreSQL statement reads service existence, the bounded check window,
+and the incident page. A concurrent deletion is reflected according to the
+statement snapshot. A window with over 100,000 checks returns 422 without
+partial results. Narrow the window before retrying.
+
+A disposable PostgreSQL 17 `EXPLAIN (ANALYZE, BUFFERS)` run with one service
+and 100,001 synthetic failures used the existing service/check-time/ID index
+for the window and a backward index scan for the predecessor. SQL execution
+took 141.86 ms at 100,000 checks and 89.26 ms on the rejected window. The
+accepted query used temporary sort space. The rejected query skipped
+processing the observations into runs. These local timings are synthetic and
+exclude API and network overhead.
+
+The browser validation used fixed UTC timestamps in a disposable Compose
+database. It compared the ordered PostgreSQL checks with all 21 derived API
+items and the two browser pages. A failure and recovery sharing a timestamp
+produced a zero-second duration and gap. A higher check ID opened a separate
+incident at that same timestamp. The open run had a 25-second observation gap,
+and a failure before the window marked the oldest run's start as truncated.
+The 100,001-check fixture returned HTTP 422 with no partial incident page.
 
 A missing service returns 404; invalid UUIDs or parameters return 422. An
 existing service without history returns empty data with HTTP 200. Inactive

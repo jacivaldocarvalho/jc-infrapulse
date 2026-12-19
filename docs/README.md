@@ -2,6 +2,10 @@
 
 Start with the [architecture overview](architecture.md) for the system boundaries and data flow. The documents below describe the implementation, operational procedures, design decisions, and historical delivery record. Sprint reports record decisions and evidence at the time they were written; consult current architecture and operations guides for present behavior.
 
+- [Sprint 10 roadmap and operational follow-up](roadmap.md)
+- [Recorded demos and screenshot gallery](gallery.md)
+- [API contracts and synthetic SQL evidence](operations/monitoring.md#rest-contract)
+
 ## Architecture and security evidence
 
 | Document | Description |

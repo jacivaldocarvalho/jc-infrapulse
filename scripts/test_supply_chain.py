@@ -294,6 +294,10 @@ class WorkflowPolicyTests(unittest.TestCase):
         doc = policy.yaml_document(
             policy.ROOT, policy.ROOT / ".github/workflows/ci.yml"
         )
+        self.assertEqual(
+            doc["on"],
+            {"pull_request": {"branches": ["main"]}, "push": {"branches": ["main"]}},
+        )
         required = doc["jobs"]["ci-required"]
         expected = {
             "backend-quality",

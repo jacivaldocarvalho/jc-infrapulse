@@ -1,6 +1,11 @@
 import { CancelledError, type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useState, useSyncExternalStore } from 'react';
-import type { Service, ServicePage } from '../../shared/api/client';
+import type { ServiceOverview } from '../../shared/api/client';
+
+export type CachedServiceOverview = Omit<ServiceOverview, 'total' | 'inventory'> & {
+  total: ServiceOverview['total'] | null;
+  inventory: ServiceOverview['inventory'] | null;
+};
 
 type Snapshot = { pending: ReadonlySet<string>; removed: ReadonlySet<string> };
 function createState() {
@@ -75,34 +80,12 @@ export function useServiceAccess(id: string) {
     blocked: snapshot.pending.has(id) || (snapshot.removed.has(id) && !entry.allowRemoved),
   };
 }
-export function removeDeletedItems(client: QueryClient, page: ServicePage): ServicePage {
+export function removeDeletedItems(
+  client: QueryClient,
+  page: CachedServiceOverview,
+): CachedServiceOverview {
   const removed = deletionState(client).getSnapshot().removed;
   const items = page.items.filter((item) => !removed.has(item.id));
-  return items.length === page.items.length
-    ? page
-    : { ...page, items, total: Math.max(0, page.total - (page.items.length - items.length)) };
-}
-export function removeServiceFromLists(client: QueryClient, service: Service) {
-  for (const [key, page] of client.getQueriesData<ServicePage>({
-    queryKey: ['services', 'list'],
-  })) {
-    if (!page) continue;
-    const filter = (key[2] as { isActive?: boolean }).isActive;
-    if (filter !== undefined && filter !== service.is_active) continue;
-    client.setQueryData<ServicePage>(key, {
-      ...page,
-      items: page.items.filter((item) => item.id !== service.id),
-      total: Math.max(0, page.total - 1),
-    });
-  }
-  for (const [key, page] of client.getQueriesData<ServicePage>({
-    queryKey: ['services', 'total'],
-  })) {
-    if (!page || (key[2] !== 'all' && key[2] !== service.is_active)) continue;
-    client.setQueryData<ServicePage>(key, {
-      ...page,
-      items: page.items.filter((item) => item.id !== service.id),
-      total: Math.max(0, page.total - 1),
-    });
-  }
+  if (items.length === page.items.length) return page;
+  return { ...page, items, total: null, inventory: null };
 }

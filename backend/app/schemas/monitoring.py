@@ -2,7 +2,15 @@ from datetime import UTC, datetime, timedelta
 from typing import Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_serializer, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    field_serializer,
+    model_validator,
+)
 
 from app.models.check_result import CheckStatus
 
@@ -20,9 +28,34 @@ class CheckWindow(BaseModel):
         return self
 
 
+class CheckFilters(BaseModel):
+    status: CheckStatus | None = None
+    http_status_code: int | None = Field(default=None, ge=100, le=599)
+    min_latency_ms: FiniteFloat | None = Field(default=None, ge=0)
+    max_latency_ms: FiniteFloat | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def validate_latency_range(self) -> Self:
+        if (
+            self.min_latency_ms is not None
+            and self.max_latency_ms is not None
+            and self.min_latency_ms > self.max_latency_ms
+        ):
+            raise ValueError("Minimum latency must be no greater than maximum latency")
+        return self
+
+
 class UTCResponse(BaseModel):
     @field_serializer(
-        "checked_at", "created_at", "last_checked_at", "start", "end", check_fields=False
+        "checked_at",
+        "created_at",
+        "last_checked_at",
+        "start",
+        "end",
+        "first_failed_at",
+        "last_failed_at",
+        "recovered_at",
+        check_fields=False,
     )
     def serialize_utc(self, value: datetime | None) -> str | None:
         if value is None:
@@ -67,3 +100,24 @@ class ServiceMetrics(ServiceStatus):
     uptime_percentage: float | None
     average_response_time_ms: float | None
     p95_response_time_ms: float | None
+
+
+class IncidentResponse(UTCResponse):
+    first_failure_id: UUID
+    first_failed_at: datetime
+    last_failed_at: datetime
+    recovered_at: datetime | None
+    is_open: bool
+    failure_count: int
+    start_truncated: bool
+    observed_duration_seconds: float
+    max_gap_seconds: float | None
+
+
+class IncidentPage(UTCResponse):
+    items: list[IncidentResponse]
+    total: int
+    limit: int
+    offset: int
+    start: datetime
+    end: datetime
