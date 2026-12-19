@@ -145,7 +145,7 @@ class LockedInstallTests(unittest.TestCase):
             },
         )
         for update in document["updates"]:
-            self.assertEqual(update["target-branch"], "develop")
+            self.assertEqual(update["target-branch"], "main")
             self.assertEqual(update["schedule"]["interval"], "weekly")
             self.assertEqual(update["open-pull-requests-limit"], 3)
             self.assertNotIn("auto-merge", update)

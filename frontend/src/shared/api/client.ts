@@ -2,7 +2,17 @@ import createClient from 'openapi-fetch';
 import type { components, paths } from './generated';
 import { ApiError } from './errors';
 import { createLimiter } from '../lib/limiter';
-export type ServicePage = components['schemas']['ServicePage'];
+export type ServiceOverview = components['schemas']['ServiceOverviewPage'];
+export type OverviewQuery = NonNullable<
+  paths['/api/v1/services/overview']['get']['parameters']['query']
+>;
+type ChecksQuery = NonNullable<
+  paths['/api/v1/services/{service_id}/checks']['get']['parameters']['query']
+>;
+export type CheckFilters = Pick<
+  ChecksQuery,
+  'status' | 'http_status_code' | 'min_latency_ms' | 'max_latency_ms'
+>;
 export type Service = components['schemas']['ServiceResponse'];
 export type ServiceInput = components['schemas']['ServiceCreate'];
 export type ServicePatch = components['schemas']['ServiceUpdate'];
@@ -19,11 +29,8 @@ function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T
   return result.data as T;
 }
 export const api = {
-  async services(
-    query: { limit: number; offset: number; is_active?: boolean },
-    signal: AbortSignal,
-  ) {
-    return unwrap(await client.GET('/api/v1/services', { params: { query }, signal }));
+  async overview(query: OverviewQuery, signal: AbortSignal) {
+    return unwrap(await client.GET('/api/v1/services/overview', { params: { query }, signal }));
   },
   async service(id: string, signal: AbortSignal) {
     return unwrap(
@@ -53,9 +60,21 @@ export const api = {
       signal,
     );
   },
-  async checks(id: string, query: Window & { limit: number; offset: number }, signal: AbortSignal) {
+  async checks(id: string, query: Window & ChecksQuery, signal: AbortSignal) {
     return unwrap(
       await client.GET('/api/v1/services/{service_id}/checks', {
+        params: { path: { service_id: id }, query },
+        signal,
+      }),
+    );
+  },
+  async incidents(
+    id: string,
+    query: Window & { limit: number; offset: number },
+    signal: AbortSignal,
+  ) {
+    return unwrap(
+      await client.GET('/api/v1/services/{service_id}/incidents', {
         params: { path: { service_id: id }, query },
         signal,
       }),

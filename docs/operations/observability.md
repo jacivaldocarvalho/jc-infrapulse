@@ -321,6 +321,19 @@ In Grafana 12.1, the Tempo plugin does not implement the generic backend health
 endpoint. The test validates a real trace query through the data-source proxy,
 as well as PromQL queries for every panel through the Prometheus proxy.
 
+Grafana 12.1.0 logs duplicate registration of its built-in `table` plugin.
+The four provisioned dashboards and their queries are checked independently.
+Compose mounts the dashboard and data-source provisioning directories individually
+so Grafana retains the other provisioning directories shipped in the image.
+
+The disposable integration validator sends a synthetic trace through the
+Collector, checks its span through Grafana, stops and starts Tempo with its
+original volume, then checks the same span again. It records shutdown time and
+exit code. Tempo 2.8.2 reached the default 10-second stop deadline (exit 137)
+even with the Collector stopped. In a separate trial with the Collector running,
+a 75-second deadline also ended with exit 137. The test verifies recovery of one
+trace following this interruption. Trace delivery and recovery remain best effort.
+
 PromQL examples:
 
 ```promql

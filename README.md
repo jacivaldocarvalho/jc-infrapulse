@@ -1,42 +1,50 @@
 # InfraPulse
 
-[![CI on develop](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/workflows/ci.yml)
+[![CI on main](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/workflows/ci.yml)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](backend/pyproject.toml)
 [![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](compose.yaml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-InfraPulse is a local API reliability platform. A FastAPI control plane manages
-HTTP targets, a separate worker checks them, and a React dashboard shows the
-latest outcome, persisted history, availability and response-time percentiles.
-The same stack exposes its own behavior through Prometheus metrics and
-OpenTelemetry traces.
+InfraPulse is a local API reliability and observability platform. A FastAPI
+control plane manages HTTP targets, a dedicated worker records check outcomes
+in PostgreSQL, and a React dashboard presents current status and historical
+reliability. Prometheus and OpenTelemetry expose how the platform itself behaves.
 
-![InfraPulse service list filtered to two synthetic services](docs/images/frontend.webp)
+Built as a hands-on portfolio for DevOps, SRE, and NOC teams, InfraPulse
+connects service triage in the browser with persisted probe evidence, operational
+telemetry, and reproducible checks.
 
-*React service list filtered to the two disposable portfolio fixtures.*
+## Live interface recordings
+
+![Desktop service inventory and collapsible sidebar](docs/images/demo-dashboard-sidebar.gif)
+
+![Observed incidents and on-demand charts](docs/images/demo-incidents-and-charts.gif)
+
+Recorded in Chromium with synthetic fixtures. The [demo gallery](docs/gallery.md)
+includes automatic filters, the Portuguese calendar, mobile navigation, and
+static WebP screenshots.
 
 ## What you can verify
 
 - **Service management.** Register, edit, pause and delete HTTP targets. Filter
-  by activity, page through the registry and inspect a service through the dashboard or API.
+  by name, activity, and last check status. The URL preserves filters and pagination.
+- **Dashboard data flow.** One overview request supplies the visible rows,
+  filtered total, and global inventory from a single PostgreSQL statement.
+  Failed refreshes retain the last successful snapshot and flag it as stale.
+  [Stale-data screenshot](docs/images/dashboard-stale.webp)
 - **Monitoring.** The worker schedules checks, limits response size and duration,
   and persists outcomes in PostgreSQL. The URL policy checks the destination
   and resolved address before connecting.
 - **Reliability views.** Compare status, check history, availability, mean
   latency and p95. Historical filters use fixed time windows, and the dashboard
-  can show charts or the underlying data table.
+  loads charts and their accessible data table on demand. Check filters apply
+  automatically, and date controls use pt-BR and the browser time zone.
+- **Observed incidents.** Review consecutive unsuccessful checks, recovery,
+  observed duration, and gaps in the selected window. A run can remain open
+  at the window boundary, and a missing predecessor can obscure its onset.
+  The elapsed time between samples does not establish continuous downtime.
 - **API contract.** FastAPI exposes Swagger UI, liveness and database readiness.
   CI verifies the OpenAPI contract used to generate frontend types.
-
-| Successful synthetic target | Failing synthetic target |
-| --- | --- |
-| ![The worker recorded UP for a synthetic target](docs/images/monitoring-up.webp) | ![The worker recorded DOWN for a synthetic target](docs/images/monitoring-down.webp) |
-| The worker received HTTP 200 and persisted UP. | The worker received HTTP 503 and persisted DOWN. |
-
-| Persisted history | Historical charts |
-| --- | --- |
-| ![Check history table for a synthetic service](docs/images/history.webp) | ![Availability and latency charts for a synthetic period](docs/images/charts.webp) |
-| Seeded history exercises timestamps, ordering and pagination. | The same fixture supplies availability and response-time samples. |
 
 ## Architecture
 
@@ -97,11 +105,6 @@ See [architecture and trust boundaries](docs/architecture.md) and the
   days. It treats gaps, insufficient volume and unreconciled series as
   inconclusive. The diagnostic API probe is off by default.
 
-![Successful GitHub Actions run for the Sprint 09 integration into main](docs/images/ci.webp)
-
-*Public Sprint 09 post-merge run on main. The [run details](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/runs/49047002944)
-and [Sprint 09 closeout](docs/history/sprints/sprint09-report.md) record the checks and scope.*
-
 ## Run locally
 
 Requirements are GNU Make, Docker with Compose supporting `up --wait`,
@@ -137,33 +140,27 @@ make test
 make lint
 ```
 
-- **Browser integration.** Local Chromium checks covered creation, edits,
-  pause, reload and deletion. The worker persisted 200/UP and 503/DOWN.
-  Synthetic records exercised activity and period filters, registry pagination
-  (10/1), history pagination (20/5) and an 80% availability result.
-- **Telemetry.** Four provisioned Grafana dashboards loaded. Queries through
-  Grafana returned Prometheus metrics and Tempo traces. Prometheus evaluated
-  22 rules, and an injected test alert reached Alertmanager's local receiver
-  and expired. Rule fixtures passed in `promtool`.
-- **Lifecycle.** One measured Compose 5.8.0 run reached API readiness in
-  **10.2 s**, Tempo readiness in **26.0 s**, completed `make up` in **26.2 s**
-  and completed `make restart` in **36.5 s**. These are local measurements.
-  Five named volumes, the environment file and 21 preexisting PostgreSQL rows
-  were verified across the cycle.
-- **Code checks.** The local Make targets reported 228 tests passed,
-  five skipped and 12 deselected, with Ruff and mypy passing. Hosted CI
-  provides the disposable integration checks.
+- **Browser evidence.** Disposable Compose checks covered CRUD, exact proxy
+  routes, deletion races, automatic filters, keyboard navigation, and axe in
+  both themes. Targeted Chromium runs also covered Belém and New York, including
+  repeated and skipped local hours. [Frontend validation](docs/operations/frontend.md#isolated-e2e)
+- **Telemetry evidence.** The integration validator queries all four
+  provisioned Grafana dashboards and checks the same synthetic trace through
+  Grafana before and after a Tempo restart. [Observability guide](docs/operations/observability.md#dashboards-and-queries)
+- **SQL evidence.** Disposable PostgreSQL 17 plans cover the service overview,
+  filtered check history, and dense incident windows. Timings measure SQL
+  execution in those fixtures. [API contracts and measurements](docs/operations/monitoring.md#rest-contract)
 
 ## Operational limits and follow-up
 
 - Compose is local and publishes only the API, frontend and Grafana on loopback.
   The application has no authentication or authorization. Production hosting,
   continuous deployment and production readiness approval remain pending.
-- The worker is single-replica, Alertmanager routes locally and traces are best
-  effort. The Tempo ingester returned 503 during its startup grace period and
-  logged discarded incomplete WAL blocks on restart. Trace preservation across
-  restart remains unverified. Grafana logged duplicate `table` registration
-  and missing optional provisioning directories. Dashboard queries succeeded.
+- The worker is single-replica, Alertmanager routes locally, and tracing is best
+  effort. One synthetic trace survived a forced Tempo restart. The recorded
+  exit 137 leaves graceful shutdown unresolved. Grafana 12.1.0 logs duplicate
+  registration of its built-in `table` plugin.
+  [Observability notes](docs/operations/observability.md#dashboards-and-queries)
 - Retention remains a read-only preview. Recovery evidence is synthetic,
   `external_backup_valid: false`, and RPO/RTO remain provisional at 24 hours
   and four hours. Representative API SLO attainment and effective telemetry
@@ -172,18 +169,13 @@ make lint
 
 ## Roadmap
 
-- Measure the API objectives, scrape continuity, cardinality and effective
-  retention across a representative seven-day workload.
-- Agree operational ownership, off-host storage and key custody. Verify recovery
-  independently and measure RPO/RTO.
-- Measure retention cost with representative PostgreSQL workloads and review
-  a migration and purge proposal before permitting data changes.
-- Define access control, hosting, deployment verification, rollback and
-  notification requirements before production deployment.
+Sprint 10 delivered the consolidated inventory, filtered check history, observed
+incidents, and a localized, responsive workspace. The [roadmap](docs/roadmap.md)
+tracks remaining operational work and its acceptance evidence.
 
 [Documentation index](docs/README.md) · [Reliability contract](docs/operations/reliability-contract.md) ·
 [Frontend guide](docs/operations/frontend.md) · [Security policy](SECURITY.md) ·
-[Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
+[Contributing with GitHub Flow](CONTRIBUTING.md) · [MIT License](LICENSE)
 
 ## Author
 

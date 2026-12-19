@@ -1,15 +1,15 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { Button, Text } from '@mantine/core';
 import { Link, Route, Routes } from 'react-router';
 import { DeleteService } from './DeleteService';
-import { useServices, useVisibleStatuses } from './queries';
+import { useServiceOverview, useVisibleStatuses } from './queries';
 import ServiceDetailPage from '../../pages/ServiceDetailPage';
 import ServicesPage from '../../pages/ServicesPage';
 import { renderPage } from '../../test/render';
-import { server, service } from '../../test/server';
+import { overviewWithService, server, service } from '../../test/server';
 
 const other = { ...service, id: '2bcab680-66ce-4e10-80ca-c08a2741cb02', name: 'Other API' };
 function PollingHarness() {
@@ -28,7 +28,7 @@ function PollingHarness() {
   );
 }
 function SlowListDestination() {
-  useServices(20, 0, undefined, false);
+  useServiceOverview({ limit: 20, offset: 0 }, false);
   return (
     <>
       <Text>List destination</Text>
@@ -54,17 +54,12 @@ describe('deletion query coordination', () => {
       releaseList = resolve;
     });
     server.use(
-      http.get('*/api/v1/services', async () => {
+      http.get('*/api/v1/services/overview', async () => {
         if (deleted) {
           refetchStarted = true;
           await listGate;
         }
-        return HttpResponse.json({
-          items: deleted ? [] : [service],
-          total: deleted ? 0 : 1,
-          limit: 20,
-          offset: 0,
-        });
+        return HttpResponse.json(overviewWithService(true));
       }),
       http.get('*/api/v1/services/:id/status', () => {
         if (deleted) statusAfterDelete++;
@@ -94,13 +89,79 @@ describe('deletion query coordination', () => {
       expect(statusAfterDelete).toBe(0);
       expect(screen.queryByRole('link', { name: service.name })).not.toBeInTheDocument();
       releaseList();
-      await screen.findByText('Nenhum serviço encontrado');
+      await screen.findByText(/Totais indisponíveis/);
+      expect(screen.queryByRole('link', { name: service.name })).not.toBeInTheDocument();
       expect(statusAfterDelete).toBe(0);
     } finally {
       releaseList();
       client.clear();
     }
   });
+});
+
+it('hides totals across cached filters after deletion until revalidation succeeds', async () => {
+  const page = {
+    ...overviewWithService(true),
+    items: [{ ...overviewWithService(true).items[0], ...other }],
+    inventory: { total: 31, active: 25, paused: 6 },
+    total: 21,
+    offset: 20,
+  };
+  const initialPageKey = ['services', 'overview', { limit: 20, offset: 20, is_active: true }];
+  const cachedFilter = ['services', 'overview', { name: 'example', limit: 20, offset: 0 }];
+  let deleted = false;
+  let recover = false;
+  server.use(
+    http.get('*/api/v1/services/overview', () => {
+      if (deleted && !recover) return new HttpResponse(null, { status: 503 });
+      return HttpResponse.json(
+        recover
+          ? {
+              ...page,
+              total: 20,
+              inventory: { total: 30, active: 24, paused: 6 },
+            }
+          : page,
+      );
+    }),
+    http.delete('*/api/v1/services/:id', () => {
+      deleted = true;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  const { client } = renderPage(
+    <>
+      <ServicesPage dashboard />
+      <DeleteService service={service} />
+    </>,
+    '/?activity=active&page=2',
+  );
+  try {
+    await screen.findByRole('link', { name: other.name });
+    const totals = within(screen.getByRole('region', { name: 'Indicadores globais' }));
+    expect(totals.getByText('31')).toBeVisible();
+    client.setQueryData(cachedFilter, { ...page, items: [], offset: 0 });
+    await userEvent.click(screen.getByRole('button', { name: `Excluir ${service.name}` }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Excluir definitivamente' }));
+    await screen.findByText(/Totais indisponíveis/);
+    await screen.findByText(/Erro de atualização · dados desatualizados/);
+    expect(totals.queryByText('31')).not.toBeInTheDocument();
+    expect(totals.getAllByText('—')).toHaveLength(3);
+    expect(screen.getByText('Página 2 · — serviços no filtro')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled();
+    expect(screen.getByRole('link', { name: other.name })).toBeVisible();
+    expect(client.getQueryData(initialPageKey)).toMatchObject({ total: null, inventory: null });
+    expect(client.getQueryData(cachedFilter)).toMatchObject({ total: null, inventory: null });
+
+    recover = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await totals.findByText('30')).toBeVisible();
+    expect(screen.getByText('Página 2 · 20 serviços no filtro')).toBeVisible();
+    expect(screen.queryByText(/Totais indisponíveis/)).not.toBeInTheDocument();
+    expect(client.getQueryData(cachedFilter)).toMatchObject({ total: null, inventory: null });
+  } finally {
+    client.clear();
+  }
 });
 
 describe('deletion lifecycle regressions', () => {
@@ -206,26 +267,12 @@ describe('deletion lifecycle regressions', () => {
   });
 
   it('preserves the row and resumes queries after a failed DELETE, then allows retry', async () => {
-    let statusCalls = 0;
     let fail = true;
     let deleted = false;
     server.use(
-      http.get('*/api/v1/services', () =>
-        HttpResponse.json({
-          items: deleted ? [] : [service],
-          total: deleted ? 0 : 1,
-          limit: 20,
-          offset: 0,
-        }),
+      http.get('*/api/v1/services/overview', () =>
+        HttpResponse.json(overviewWithService(!deleted)),
       ),
-      http.get('*/api/v1/services/:id/status', () => {
-        statusCalls++;
-        return HttpResponse.json({
-          service_id: service.id,
-          last_status: 'UP',
-          last_checked_at: service.created_at,
-        });
-      }),
       http.delete('*/api/v1/services/:id', () => {
         if (fail) return new HttpResponse(null, { status: 503 });
         deleted = true;
@@ -234,22 +281,17 @@ describe('deletion lifecycle regressions', () => {
     );
     const { client } = renderPage(<ServicesPage />);
     await screen.findByText('✓ UP 1');
-    const before = statusCalls;
     await userEvent.click(screen.getByRole('button', { name: `Excluir ${service.name}` }));
     await userEvent.click(await screen.findByRole('button', { name: 'Excluir definitivamente' }));
     await screen.findByRole('alert');
-    await waitFor(() => expect(statusCalls).toBeGreaterThan(before));
     expect(screen.getByRole('link', { name: service.name })).toBeInTheDocument();
     expect(
-      client.getQueryData<{ total: number }>([
-        'services',
-        'list',
-        { limit: 20, offset: 0, isActive: undefined },
-      ])?.total,
+      client.getQueryData<{ total: number }>(['services', 'overview', { limit: 20, offset: 0 }])
+        ?.total,
     ).toBe(1);
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Excluir definitivamente' }));
-    await screen.findByText('Nenhum serviço encontrado');
+    await screen.findByText('Nenhum serviço cadastrado');
     client.clear();
   });
 
@@ -262,17 +304,12 @@ describe('deletion lifecycle regressions', () => {
       releaseList = resolve;
     });
     server.use(
-      http.get('*/api/v1/services', async () => {
+      http.get('*/api/v1/services/overview', async () => {
         if (deleted) {
           revalidating = true;
           await gate;
         }
-        return HttpResponse.json({
-          items: deleted ? [] : [service],
-          total: deleted ? 0 : 1,
-          limit: 20,
-          offset: 0,
-        });
+        return HttpResponse.json(overviewWithService(!deleted));
       }),
       http.get('*/api/v1/services/:id', () => {
         if (deleted) postDeleteReads++;

@@ -71,7 +71,7 @@ test('list deletion starts no new service reads during slow list revalidation', 
     audit.commit();
     await route.fulfill({ response });
   });
-  await page.route('**/api/v1/services?*', async (route) => {
+  await page.route('**/api/v1/services/overview?*', async (route) => {
     if (committed) {
       listWaiting = true;
       await gate;
@@ -160,7 +160,7 @@ test('detail deletion cancels a pre-existing status read and navigates before sl
     audit.commit();
     await route.fulfill({ response });
   });
-  await page.route('**/api/v1/services?*', async (route) => {
+  await page.route('**/api/v1/services/overview?*', async (route) => {
     if (committed) {
       listWaiting = true;
       await listGate;

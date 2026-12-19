@@ -27,8 +27,8 @@ InfraPulse is an API Reliability & Observability Platform.
 10. Do not introduce unnecessary dependencies.
 
 ## Development Workflow
-- Use main for stable code.
-- Use develop for ongoing development.
+- Use GitHub Flow. Create temporary branches from up-to-date `main`.
+- Open pull requests directly against protected `main` and require `ci-required` to pass.
 - Prefer Conventional Commits.
 - Work in small, reviewable increments.
 - Run tests and linters before proposing a commit.

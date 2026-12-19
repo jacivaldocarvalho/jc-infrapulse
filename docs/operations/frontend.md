@@ -1,4 +1,4 @@
-# Frontend Dashboard — Sprint 05
+# Frontend dashboard
 
 ## Local development
 
@@ -47,10 +47,17 @@ Vitest runs rule and component tests with Testing Library and MSW.
 
 ## Interface semantics
 
-- Global inventory: total, active, and inactive counts obtained from `total` in
-  three list queries with `limit=1`. These calls do not form a transactional snapshot.
-- UP/DOWN/no data: exclusive counts for services on the visible page. Services
-  with pending queries or failed refreshes are identified separately.
+- The desktop sidebar remembers its collapsed preference locally. Mobile uses
+  the responsive navigation drawer. The sidebar footer credits Jacivaldo
+  Carvalho. Active routes remain identifiable in both layouts and themes.
+- Shared formatters display latency, observed duration, and gaps in ms, s,
+  min, or h. Zero is explicit and absent values use an em dash.
+- The dashboard and service list use one `/api/v1/services/overview` request
+  per page or refresh. The dashboard's global inventory, the filtered total, and
+  the displayed rows share a database snapshot.
+- UP/DOWN/no data counts describe the visible page. Name, activity, state,
+  page size, and page number are represented in the URL. Changing filters or
+  page size returns to the first page.
 - UP corresponds only to the `UP` enum value. All other technical results appear
   as DOWN, with the original cause retained in history and details.
 - Inactive is a registry property independent of the latest result.
@@ -58,21 +65,67 @@ Vitest runs rule and component tests with Testing Library and MSW.
   the interface identifies that data as stale.
 - `/status` reports the latest overall check. Metrics and history use an explicit
   `[start, end)` window of at most 90 days. Dates are sent in UTC and displayed
-  in the browser's local time zone, which the labels indicate.
+  in the browser's local time zone with a 24-hour clock and pt-BR formatting.
+- Date controls use a Portuguese calendar and `dd/MM/yyyy HH:mm` text
+  regardless of browser language. The browser time zone determines the
+  displayed values. Valid calendar selections apply immediately. Typed values
+  are applied after a brief pause once both bounds form a valid window.
+  An unchanged local time keeps its original UTC instant, including seconds
+  and the selected occurrence of a repeated hour. For a new repeated time,
+  choose the occurrence by its UTC offset. Times skipped by a clock change
+  show an error and leave the last valid window in place.
+- Check history combines its time window with optional exact check status,
+  exact HTTP status, and inclusive latency bounds in milliseconds. Selections
+  apply immediately and valid numeric entries are debounced. Changing or
+  clearing filters resets the check page. The URL retains the filters. Metrics,
+  charts, and incidents share the period and remain independent of the other
+  check filters.
+- The incident history shares the detail page's selected window and uses a
+  separate page number in the URL. It shows observed failure runs, recovery,
+  duration, and gaps. A 422 response prompts the user to narrow the window.
+  These intervals summarize retained observations and cannot establish
+  continuous downtime.
 - Availability is the share of UP checks, without time weighting. With no checks,
   availability and durations are absent and displayed as `—`.
 - Mean and p95 include all non-null durations, including failed checks. The
   period-wide p95 comes directly from `/metrics` for the complete window.
 - Charts query 12 contiguous subperiods, with at most four simultaneous metrics
   requests across the application. Percentiles are never combined. Chart gaps
-  are not filled with zero. An equivalent table is available.
+  are not filled with zero. Selecting the Charts tab (or opening `?view=charts`)
+  loads the series for the shared window. The tab includes an equivalent
+  keyboard-accessible table.
+
+### Incident history
+
+The table uses local time and selects ms, s, min, or h for durations and gaps. “Open in the
+period” means no recovery check was recorded before the selected end time.
+A truncated start indicates a prior failure or an unavailable predecessor.
+The first visible failure is the displayed start. Each page has up to 20
+incidents. The URL's `incidentPage` parameter is independent of check-history
+pagination. Changing the shared window resets both. The table can scroll
+horizontally and receive keyboard focus.
+
+A disposable Chromium validation compared two pages with PostgreSQL and the
+API, checked the incident section with axe in both themes, and verified
+horizontal scrolling on mobile. It also exercised the empty state, the real
+HTTP 422 limit, and retry after an injected HTTP 503. See the
+[incident contract](monitoring.md#derived-incidents) and
+[mobile capture](../images/incidents-mobile.webp).
 
 ## Refresh and cache
 
-Lists and global inventory refresh every 30 seconds. Status is queried only for
-visible services; inactive services are not polled for status. Refresh can be
-paused. The library pauses polling in hidden tabs, and requests receive the
-query's AbortSignal. The shared queue removes canceled work before network access.
+The overview refreshes every 30 seconds. The detail page queries its service's
+status separately and polls it while monitoring is active. Automatic refresh
+can be paused. The library pauses polling in hidden tabs, and requests receive
+the query's AbortSignal. After deletion, the overview cache hides the removed
+row and invalidates global inventory and filtered totals in every cached page,
+including pages that did not contain the removed row. Counts and forward
+pagination remain unavailable for each affected query until its server
+response succeeds. If revalidation fails, the page can retain the remaining
+rows with a retry prompt. No filtered count is inferred from cached rows.
+A regression test covers an active page and an inactive filter cache without
+the deleted row, a failed refresh, and the return of server totals after retry.
+The shared chart queue removes canceled work before network access.
 
 Metrics, history, and charts use fixed windows, without polling or focus/reconnection
 refetch. The “Refresh period to now” button explicitly advances the window.
@@ -82,9 +135,9 @@ not a guarantee of database immutability. A new window or browser reload fetches
 current data. Mutations invalidate related service and monitoring caches;
 deletion removes caches for the deleted service.
 
-Pagination uses offsets. New checks may shift results between requests; the fixed
-window reduces shifts caused by passing time. The API's `offset=10000` limit is
-respected; narrow the period to reach data beyond it.
+Pagination uses offsets. The overview and check history cap offsets at
+`10000`. Narrow the service filters or history period to reach records beyond
+that limit. Concurrent changes can shift records between page requests.
 
 ## Container and security
 
@@ -97,8 +150,8 @@ only `api_access`, without PostgreSQL or telemetry networks. Its filesystem is
 read-only, with ephemeral `/tmp` and `no-new-privileges`. The `/healthz` endpoint
 belongs to Nginx and checks the static server; it does not replace FastAPI readiness.
 
-The proxy allows only the service collection, UUID resource, and status/checks/metrics
-reads. It does not forward `/health`, `/ready`, `/docs`, OpenAPI, metrics listeners,
+The proxy allows only the service collection, UUID resource, and
+overview/status/checks/metrics/incidents reads. It does not forward `/health`, `/ready`, `/docs`, OpenAPI, metrics listeners,
 or operational services. Methods are also limited by route. SPA pages fall back to
 `index.html` for direct navigation and reloads. Nginx sets CSP, anti-frame,
 nosniff, and referrer-policy headers; JSON logs exclude URL, query, body, and headers.
@@ -148,8 +201,7 @@ can be opened with `npx playwright show-report frontend/playwright-report`.
 
 ## Limitations
 
-The API has no text search, configurable sorting, global status filter, or global
-UP/DOWN summary. The interface does not simulate those features from one page.
+The API uses a fixed sort order and supplies no global UP/DOWN counts.
 Charts cost 12 queries per service/period combination; a future batch aggregation
 extension will require contract approval. There is no authentication, WebSocket,
 external notification, or direct browser query to Prometheus.

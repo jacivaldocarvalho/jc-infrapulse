@@ -7,6 +7,8 @@ import os
 import re
 import subprocess
 import tempfile
+import time
+import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -208,6 +210,66 @@ def correlate(project: IntegrationProject) -> None:
             probe,
         ],
         source=json.dumps(candidates),
+    )
+
+
+def validate_trace_restart(project: IntegrationProject, results: Path) -> None:
+    trace_id = uuid.uuid4().hex
+    for phase in ("before", "after"):
+        project.run(
+            [
+                *project.compose,
+                "run",
+                "--rm",
+                "--no-deps",
+                "-e",
+                f"INFRAPULSE_RESTART_TRACE={trace_id}",
+                "-e",
+                f"INFRAPULSE_RESTART_PHASE={phase}",
+                "observability-tests",
+                "pytest",
+                "-qs",
+                "-o",
+                "cache_dir=/tmp/pytest_cache",
+                "tests/test_observability_stack.py::test_trace_restart",
+            ]
+        )
+        if phase == "before":
+            container = project.run(
+                [*project.compose, "ps", "-q", "tempo"], capture=True
+            ).strip()
+            assert container
+            inspect = ["docker", "inspect", "--format"]
+            mounts = project.run(
+                [*inspect, "{{json .Mounts}}", container], capture=True
+            )
+            assert any(
+                mount["Type"] == "volume" and mount["Destination"] == "/var/tempo"
+                for mount in json.loads(mounts)
+            )
+            started = time.monotonic()
+            project.run([*project.compose, "stop", "tempo"])
+            elapsed = time.monotonic() - started
+            exit_code = project.run(
+                [*inspect, "{{.State.ExitCode}}", container], capture=True
+            ).strip()
+            print(f"Tempo shutdown: {elapsed:.2f}s, exit={exit_code}", flush=True)
+            (results / "tempo-shutdown.txt").write_text(
+                f"seconds={elapsed:.2f} exit={exit_code} trace={trace_id}\n"
+            )
+            project.run([*project.compose, "start", "tempo"])
+            assert (
+                project.run([*inspect, "{{json .Mounts}}", container], capture=True)
+                == mounts
+            )
+            assert exit_code in {"0", "137"}, (
+                f"Unexpected Tempo shutdown exit={exit_code}"
+            )
+
+    (results / "tempo-restart.log").write_text(
+        redact_credentials(
+            project.run([*project.compose, "logs", "--no-color", "tempo"], capture=True)
+        )
     )
 
 
@@ -424,6 +486,7 @@ def main() -> None:
             project.assert_internal(network)
         run_case(project, "test_real_observability_stack", "normal", results)
         correlate(project)
+        validate_trace_restart(project, results)
         project.run([*project.compose, "stop", "otel-collector"])
         run_case(project, "test_collector_outage_real_processes", "outage", results)
         project.run([*project.compose, "start", "otel-collector"])
