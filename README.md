@@ -1,6 +1,6 @@
 # InfraPulse
 
-[![CI on develop](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/workflows/ci.yml)
+[![CI on main](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jacivaldocarvalho/jc-infrapulse/actions/workflows/ci.yml)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](backend/pyproject.toml)
 [![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](compose.yaml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -175,7 +175,7 @@ tracks remaining operational work and its acceptance evidence.
 
 [Documentation index](docs/README.md) · [Reliability contract](docs/operations/reliability-contract.md) ·
 [Frontend guide](docs/operations/frontend.md) · [Security policy](SECURITY.md) ·
-[Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
+[Contributing with GitHub Flow](CONTRIBUTING.md) · [MIT License](LICENSE)
 
 ## Author
 

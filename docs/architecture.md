@@ -79,6 +79,12 @@ Traces are best effort. The default Alertmanager receiver is local, with no exte
 
 ## DevSecOps CI and Software Supply Chain
 
+GitHub Flow starts temporary branches from `main` and sends PRs directly to
+protected `main`. CI runs on PRs targeting `main` and pushes to `main`.
+The required gate, read permissions, and informational audit jobs keep
+their existing scope. Historical validation inputs and provenance identifiers
+remain stable. [Contribution workflow](../CONTRIBUTING.md)
+
 ```mermaid
 flowchart LR
     Source["Source: push or pull request"]

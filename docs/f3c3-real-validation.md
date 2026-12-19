@@ -12,10 +12,9 @@ repository secret, custom input, or privileged workflow trigger.
 ## Dispatch prerequisite
 
 GitHub only offers `workflow_dispatch` after this workflow file is present on
-the repository's default branch. The repository default branch is `main`; this
-implementation does not change it. A change first landed only on `develop`
-cannot be dispatched. Promotion to `main` requires the project's normal
-separately authorized review/publication process.
+the repository's default branch, `main`. Workflow changes follow the
+[GitHub Flow review process](../CONTRIBUTING.md).
+The historical evidence below remains pinned to its original branch and run.
 
 ## Fixed source materials and trust checks
 
