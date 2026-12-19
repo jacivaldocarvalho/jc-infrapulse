@@ -1,3 +1,4 @@
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -191,3 +192,29 @@ async def test_internal_policy_and_url_update(
     assert response.json()["url"] == "https://example.com/new"
     assert response.json()["check_interval_seconds"] == 30
     assert response.json()["timeout_seconds"] == 2
+
+
+@pytest.mark.anyio
+async def test_overview_openapi_preserves_legacy_listing(client: AsyncClient) -> None:
+    document = (await client.get("/openapi.json")).json()
+    paths = document["paths"]
+    overview = paths["/api/v1/services/overview"]["get"]
+    legacy = paths["/api/v1/services"]["get"]
+
+    def response_schema(operation: dict[str, Any]) -> str:
+        return str(operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"])
+
+    assert response_schema(overview) == "#/components/schemas/ServiceOverviewPage"
+    assert response_schema(legacy) == "#/components/schemas/ServicePage"
+    parameters = {param["name"]: param["schema"] for param in overview["parameters"]}
+    assert set(parameters) == {"name", "is_active", "state", "limit", "offset"}
+    assert (parameters["limit"]["minimum"], parameters["limit"]["maximum"]) == (1, 100)
+    assert (parameters["offset"]["minimum"], parameters["offset"]["maximum"]) == (0, 10000)
+    assert "maximum" not in next(
+        param["schema"] for param in legacy["parameters"] if param["name"] == "offset"
+    )
+    assert parameters["state"]["anyOf"][0]["enum"] == ["up", "failing", "unchecked"]
+    schemas = document["components"]["schemas"]
+    overview_item = schemas["ServiceOverviewItem"]["properties"]
+    assert {"last_status", "last_checked_at"} <= overview_item.keys()
+    assert {"last_status", "last_checked_at"}.isdisjoint(schemas["ServiceResponse"]["properties"])

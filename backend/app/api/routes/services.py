@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -62,6 +62,8 @@ def get_service_overview(
     is_active: bool | None = None,
     state: ServiceOverviewState | None = None,
 ) -> ServiceOverviewPage:
+    if name is not None and "\x00" in name:
+        raise HTTPException(422, "Name cannot contain NUL")
     rows = list_service_overview(
         session, limit=limit, offset=offset, name=name, is_active=is_active, state=state
     )

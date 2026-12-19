@@ -129,10 +129,10 @@ status for the period.
 
 `GET /api/v1/services/overview` returns service records with `last_status`
 and `last_checked_at`. It accepts a case-insensitive literal `name` substring
-(1–120 characters), optional `is_active`, and optional `state`: `up` for a
-latest `UP`, `failing` for any other recorded status, or `unchecked` when
-both last-check fields are null. Paused services keep their last observed
-status. All supplied filters intersect.
+(1–120 characters, excluding NUL), optional `is_active`, and optional `state`.
+Use `up` for a latest `UP`, `failing` for any other recorded status, or
+`unchecked` when both last-check fields are null. Paused services keep their
+last observed status. All supplied filters intersect.
 
 `total` counts matching services before pagination. `inventory` reports
 global `total`, `active`, and `paused` regardless of filters or page.
@@ -143,6 +143,14 @@ One PostgreSQL statement supplies a consistent snapshot per response,
 including empty pages. Separate page requests can observe concurrent changes.
 Status filtering requires inspecting the latest check for each matching
 candidate. Without a status filter, latest-check lookups run only for the page.
+
+A disposable PostgreSQL 17 `EXPLAIN (ANALYZE, BUFFERS)` run with 5,000
+synthetic services and 100,000 checks used backward scans of
+`ix_check_results_service_checked_id` in both plans. At limit 20 and offset 0,
+execution took 1.89 ms without a state filter (20 index probes) and 8.88 ms
+with `state=failing` (5,000 probes). These are local, cache-hit SQL
+measurements. Production latency depends on data distribution, cache, load,
+and offset, and includes additional API and network overhead.
 
 History and metrics accept `start` and `end` in ISO 8601 with a time zone. Defaults
 are now minus 24 hours and now. Supply both bounds for a historical period. The

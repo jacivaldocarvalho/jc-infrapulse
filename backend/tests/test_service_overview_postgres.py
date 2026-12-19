@@ -90,13 +90,32 @@ async def test_overview_filters_and_legacy(
     assert result.json()["last_status"] == "TIMEOUT"
 
 
+async def test_overview_empty_inventory(
+    registry_client: AsyncClient, postgres_engine: Engine
+) -> None:
+    for params in ({}, {"state": "unchecked", "offset": "10000"}):
+        result = await registry_client.get(OVERVIEW, params=params)
+        assert result.status_code == 200
+        assert result.json() == {
+            "items": [],
+            "total": 0,
+            "limit": 20,
+            "offset": int(params.get("offset", "0")),
+            "inventory": {"total": 0, "active": 0, "paused": 0},
+        }
+
+
 async def test_overview_pagination_and_limits(
     registry_client: AsyncClient, overview_data: Engine
 ) -> None:
     result = await registry_client.get(OVERVIEW, params={"limit": 1, "offset": 1})
     assert result.json()["total"] == 4
     assert result.json()["items"][0]["id"] == str(UUID(int=2))
-    for params, total in (({"state": "failing", "offset": "10000"}, 1), ({"name": "missing"}, 0)):
+    for params, total in (
+        ({"offset": "10000"}, 4),
+        ({"state": "failing", "offset": "10000"}, 1),
+        ({"name": "missing"}, 0),
+    ):
         result = await registry_client.get(OVERVIEW, params=params)
         assert result.status_code == 200
         assert result.json()["items"] == []
@@ -109,6 +128,7 @@ async def test_overview_pagination_and_limits(
         {"offset": "10001"},
         {"state": "paused"},
         {"name": "x" * 121},
+        {"name": "alpha\x00"},
     ):
         assert (await registry_client.get(OVERVIEW, params=params)).status_code == 422
 
