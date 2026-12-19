@@ -72,7 +72,9 @@ Vitest runs rule and component tests with Testing Library and MSW.
   period-wide p95 comes directly from `/metrics` for the complete window.
 - Charts query 12 contiguous subperiods, with at most four simultaneous metrics
   requests across the application. Percentiles are never combined. Chart gaps
-  are not filled with zero. An equivalent table is available.
+  are not filled with zero. Selecting the Charts tab (or opening `?view=charts`)
+  loads the series for the shared window. The tab includes an equivalent
+  keyboard-accessible table.
 
 ### Incident history
 

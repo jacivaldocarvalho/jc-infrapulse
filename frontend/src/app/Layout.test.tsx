@@ -18,4 +18,33 @@ describe('application shell', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Alternar tema' }));
     expect(document.documentElement).toHaveAttribute('data-mantine-color-scheme', 'dark');
   });
+
+  it('keeps the desktop sidebar preference across mounts and links the footer credit', async () => {
+    const app = (
+      <Providers>
+        <AppRouter />
+      </Providers>
+    );
+    const first = render(app);
+    await userEvent.click(screen.getByRole('button', { name: 'Recolher barra lateral' }));
+    const expandedControl = screen.getByRole('button', { name: 'Expandir barra lateral' });
+    expect(expandedControl).toHaveFocus();
+    expect(expandedControl).toHaveAttribute('aria-expanded', 'false');
+    first.unmount();
+    render(app);
+    expect(screen.getByRole('button', { name: 'Expandir barra lateral' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Expandir barra lateral' }));
+    expect(screen.getByRole('button', { name: 'Recolher barra lateral' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByRole('link', { name: 'Jacivaldo Carvalho' })).toHaveAttribute(
+      'href',
+      'https://www.jacivaldocarvalho.com/',
+    );
+    localStorage.removeItem('infrapulse-desktop-sidebar-collapsed');
+  });
 });

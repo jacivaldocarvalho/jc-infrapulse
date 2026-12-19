@@ -9,6 +9,7 @@ import {
   SimpleGrid,
   Stack,
   Table,
+  Tabs,
   Text,
   Title,
 } from '@mantine/core';
@@ -33,7 +34,7 @@ function Detail({ id }: { id: string }) {
   const [params, setParams] = useSearchParams();
   const [initial] = useState(() => recentWindow());
   const [live, setLive] = useState(true);
-  const [showCharts, setShowCharts] = useState(false);
+  const view = params.get('view') === 'charts' ? 'charts' : 'history';
   const window: Window = {
     start: params.get('start') ?? initial.start,
     end: params.get('end') ?? initial.end,
@@ -44,9 +45,9 @@ function Detail({ id }: { id: string }) {
   const service = useService(id);
   const [status] = useVisibleStatuses(service.data ? [service.data] : [], live);
   const metrics = useMetrics(id, window, !!service.data && valid);
-  const checks = useChecks(id, window, page, !!service.data && valid);
+  const checks = useChecks(id, window, page, !!service.data && valid && view === 'history');
   const changeWindow = (next: Window) => {
-    setParams({ ...next, page: '1' });
+    setParams({ ...next, page: '1', ...(view === 'charts' ? { view } : {}) });
   };
   const changePage = (key: 'page' | 'incidentPage', nextPage: number) => {
     const next = new URLSearchParams(params);
@@ -214,130 +215,135 @@ function Detail({ id }: { id: string }) {
               }}
             />
           )}
-          <Paper withBorder p="lg">
-            <Group justify="space-between">
-              <div>
-                <Title order={2} size="h4">
-                  Gráficos históricos
-                </Title>
-                <Text size="sm" c="dimmed">
-                  Carregados sob demanda para este serviço e período.
-                </Text>
-              </div>
-              <Button variant="light" onClick={() => setShowCharts((value) => !value)}>
-                {showCharts ? 'Ocultar gráficos' : 'Carregar gráficos'}
-              </Button>
-            </Group>
-            {showCharts && (
-              <div style={{ marginTop: 24 }}>
-                <Suspense fallback={<Loading />}>
+          <Tabs
+            value={view}
+            keepMounted={false}
+            activateTabWithKeyboard={false}
+            onChange={(nextView) => {
+              const next = new URLSearchParams(params);
+              if (nextView === 'charts') next.set('view', 'charts');
+              else next.delete('view');
+              setParams(next);
+            }}
+          >
+            <Tabs.List aria-label="Histórico do serviço">
+              <Tabs.Tab value="history">Verificações e incidentes</Tabs.Tab>
+              <Tabs.Tab value="charts">Gráficos</Tabs.Tab>
+            </Tabs.List>
+            <Tabs.Panel value="charts" pt="lg">
+              {!blocked && (
+                <Suspense fallback={<Loading label="Carregando gráficos…" />}>
                   <Charts id={id} window={window} />
                 </Suspense>
-              </div>
-            )}
-          </Paper>
-          {!blocked && (
-            <IncidentHistory
-              id={id}
-              window={window}
-              page={incidentPage}
-              onPageChange={(nextPage) => changePage('incidentPage', nextPage)}
-            />
-          )}
-          <Paper withBorder component="section" aria-label="Histórico de verificações">
-            <Group justify="space-between" p="lg">
-              <div>
-                <Title order={2} size="h4">
-                  Histórico de verificações
-                </Title>
-                <Text size="sm" c="dimmed">
-                  Mais recentes primeiro · horários locais · duração em ms
-                </Text>
-              </div>
-              <Text size="sm">{checks.data?.total ?? '—'} verificações</Text>
-            </Group>
-            {checks.isError && (
-              <ErrorNotice
-                error={checks.error}
-                stale={!!checks.data}
-                retry={() => {
-                  void checks.refetch();
-                }}
-              />
-            )}{' '}
-            {checks.isPending ? (
-              <Loading />
-            ) : checks.data?.items.length === 0 ? (
-              <Empty
-                title="Nenhuma verificação no período"
-                description="O serviço pode ainda não ter sido verificado, estar inativo ou não ter checks na janela selecionada."
-              />
-            ) : (
-              checks.data && (
-                <Table.ScrollContainer minWidth={720}>
-                  <Table verticalSpacing="sm" horizontalSpacing="lg">
-                    <Table.Thead>
-                      <Table.Tr>
-                        <Table.Th>Horário</Table.Th>
-                        <Table.Th>Estado e causa</Table.Th>
-                        <Table.Th>HTTP</Table.Th>
-                        <Table.Th>Duração</Table.Th>
-                        <Table.Th>Detalhe</Table.Th>
-                      </Table.Tr>
-                    </Table.Thead>
-                    <Table.Tbody>
-                      {checks.data.items.map((check) => (
-                        <Table.Tr key={check.id}>
-                          <Table.Td className="mono">{dateTime(check.checked_at)}</Table.Td>
-                          <Table.Td>
-                            <StatusBadge status={check.status} />
-                            {check.status !== 'UP' && (
-                              <Text size="xs" c="dimmed">
-                                {check.status}
-                              </Text>
-                            )}
-                          </Table.Td>
-                          <Table.Td>{check.http_status_code ?? '—'}</Table.Td>
-                          <Table.Td>{number(check.response_time_ms, 'ms')}</Table.Td>
-                          <Table.Td>
-                            <Text size="xs">{check.error_message ?? '—'}</Text>
-                          </Table.Td>
-                        </Table.Tr>
-                      ))}
-                    </Table.Tbody>
-                  </Table>
-                </Table.ScrollContainer>
-              )
-            )}
-            <Group p="lg" justify="space-between">
-              <Updated at={checks.dataUpdatedAt} />
-              <Group>
-                <Text size="sm">Página {page}</Text>
-                <Button
-                  variant="default"
-                  size="xs"
-                  disabled={page === 1}
-                  onClick={() => changePage('page', page - 1)}
-                >
-                  Anterior
-                </Button>
-                <Button
-                  variant="default"
-                  size="xs"
-                  disabled={!checks.data || page * 20 >= checks.data.total || page >= 501}
-                  onClick={() => changePage('page', page + 1)}
-                >
-                  Próxima
-                </Button>
-              </Group>
-            </Group>
-            {checks.data && checks.data.total > 10020 && (
-              <Text p="lg" size="xs" c="dimmed">
-                Limite de paginação da API atingido. Reduza o período para consultar outros
-                resultados.
-              </Text>
-            )}
-          </Paper>
+              )}
+            </Tabs.Panel>
+            <Tabs.Panel value="history" pt="lg">
+              <Stack gap="lg">
+                {!blocked && (
+                  <IncidentHistory
+                    id={id}
+                    window={window}
+                    page={incidentPage}
+                    onPageChange={(nextPage) => changePage('incidentPage', nextPage)}
+                  />
+                )}
+                <Paper withBorder component="section" aria-label="Histórico de verificações">
+                  <Group justify="space-between" p="lg">
+                    <div>
+                      <Title order={2} size="h4">
+                        Histórico de verificações
+                      </Title>
+                      <Text size="sm" c="dimmed">
+                        Mais recentes primeiro · horários locais · duração em ms
+                      </Text>
+                    </div>
+                    <Text size="sm">{checks.data?.total ?? '—'} verificações</Text>
+                  </Group>
+                  {checks.isError && (
+                    <ErrorNotice
+                      error={checks.error}
+                      stale={!!checks.data}
+                      retry={() => {
+                        void checks.refetch();
+                      }}
+                    />
+                  )}{' '}
+                  {checks.isPending ? (
+                    <Loading />
+                  ) : checks.data?.items.length === 0 ? (
+                    <Empty
+                      title="Nenhuma verificação no período"
+                      description="O serviço pode ainda não ter sido verificado, estar inativo ou não ter checks na janela selecionada."
+                    />
+                  ) : (
+                    checks.data && (
+                      <Table.ScrollContainer minWidth={720}>
+                        <Table verticalSpacing="sm" horizontalSpacing="lg">
+                          <Table.Thead>
+                            <Table.Tr>
+                              <Table.Th>Horário</Table.Th>
+                              <Table.Th>Estado e causa</Table.Th>
+                              <Table.Th>HTTP</Table.Th>
+                              <Table.Th>Duração</Table.Th>
+                              <Table.Th>Detalhe</Table.Th>
+                            </Table.Tr>
+                          </Table.Thead>
+                          <Table.Tbody>
+                            {checks.data.items.map((check) => (
+                              <Table.Tr key={check.id}>
+                                <Table.Td className="mono">{dateTime(check.checked_at)}</Table.Td>
+                                <Table.Td>
+                                  <StatusBadge status={check.status} />
+                                  {check.status !== 'UP' && (
+                                    <Text size="xs" c="dimmed">
+                                      {check.status}
+                                    </Text>
+                                  )}
+                                </Table.Td>
+                                <Table.Td>{check.http_status_code ?? '—'}</Table.Td>
+                                <Table.Td>{number(check.response_time_ms, 'ms')}</Table.Td>
+                                <Table.Td>
+                                  <Text size="xs">{check.error_message ?? '—'}</Text>
+                                </Table.Td>
+                              </Table.Tr>
+                            ))}
+                          </Table.Tbody>
+                        </Table>
+                      </Table.ScrollContainer>
+                    )
+                  )}
+                  <Group p="lg" justify="space-between">
+                    <Updated at={checks.dataUpdatedAt} />
+                    <Group>
+                      <Text size="sm">Página {page}</Text>
+                      <Button
+                        variant="default"
+                        size="xs"
+                        disabled={page === 1}
+                        onClick={() => changePage('page', page - 1)}
+                      >
+                        Anterior
+                      </Button>
+                      <Button
+                        variant="default"
+                        size="xs"
+                        disabled={!checks.data || page * 20 >= checks.data.total || page >= 501}
+                        onClick={() => changePage('page', page + 1)}
+                      >
+                        Próxima
+                      </Button>
+                    </Group>
+                  </Group>
+                  {checks.data && checks.data.total > 10020 && (
+                    <Text p="lg" size="xs" c="dimmed">
+                      Limite de paginação da API atingido. Reduza o período para consultar outros
+                      resultados.
+                    </Text>
+                  )}
+                </Paper>
+              </Stack>
+            </Tabs.Panel>
+          </Tabs>
         </>
       )}
     </Stack>

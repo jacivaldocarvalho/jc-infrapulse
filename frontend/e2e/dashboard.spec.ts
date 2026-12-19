@@ -88,11 +88,19 @@ test('historical metrics, distinct p95, chart windows and pagination', async ({
   page.on('request', (req) => {
     if (req.url().includes('/metrics?')) seriesRequests.push(req.url());
   });
-  await page.getByRole('button', { name: 'Carregar gráficos', exact: true }).click();
+  expect(seriesRequests).toHaveLength(0);
+  const chartTab = page.getByRole('tab', { name: 'Gráficos', exact: true });
+  await page.getByRole('tab', { name: 'Verificações e incidentes' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(chartTab).toBeFocused();
+  expect(seriesRequests).toHaveLength(0);
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Histórico de confiabilidade' })).toBeVisible();
   await expect(page.getByRole('img', { name: /Gráfico de disponibilidade/ })).toBeVisible();
   await page.getByRole('button', { name: 'Ver dados dos gráficos em tabela' }).click();
   expect(seriesRequests).toHaveLength(12);
+  await expect(page.getByRole('region', { name: 'Tabela de dados dos gráficos' })).toBeVisible();
+  await expect(page).toHaveURL(/view=charts/);
   await expect(page.getByText('32,8 ms', { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('historical-charts.png'), fullPage: true });
   expect(errors).toEqual([]);
@@ -102,7 +110,7 @@ test('empty periods remain unknown, including empty charts', async ({ page }) =>
   await expect(page.getByText('Sem verificações neste período;', { exact: false })).toBeVisible();
   await expect(page.getByText('Nenhuma verificação no período', { exact: true })).toBeVisible();
   await expect(page.getByText('0 %', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Carregar gráficos' }).click();
+  await page.getByRole('tab', { name: 'Gráficos', exact: true }).click();
   await expect(page.getByText('Sem dados para os gráficos')).toBeVisible();
   await page.goto(`/services/${catalog}?start=invalid&end=invalid`);
   await expect(page.getByRole('alert')).toContainText('Período inválido');
@@ -186,10 +194,32 @@ test('desktop and mobile keyboard navigation, both themes and accessibility', as
   await page.screenshot({ path: testInfo.outputPath('dashboard-dark.png'), fullPage: true });
   const dark = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(dark.violations).toEqual([]);
+  const collapse = page.getByRole('button', { name: 'Recolher barra lateral' });
+  await collapse.focus();
+  await page.keyboard.press('Enter');
+  const expand = page.getByRole('button', { name: 'Expandir barra lateral' });
+  await expect(expand).toBeFocused();
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toHaveCount(0);
+  await page.reload();
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('link', { name: 'Jacivaldo Carvalho' })).toHaveAttribute(
+    'href',
+    'https://www.jacivaldocarvalho.com/',
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Abrir navegação' }).click();
   await page.getByRole('link', { name: 'Serviços', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Serviços', exact: true })).toBeVisible();
+  await expect(page.locator('#main-content')).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expand.click();
+  await expect(page.getByRole('link', { name: 'Serviços', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('dashboard-mobile.png'), fullPage: true });
   await page.goto('/services/new');

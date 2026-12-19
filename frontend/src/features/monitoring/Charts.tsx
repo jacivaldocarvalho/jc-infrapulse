@@ -99,16 +99,22 @@ export default function Charts({ id, window }: { id: string; window: Window }) {
         <Accordion.Item value="data">
           <Accordion.Control>Ver dados dos gráficos em tabela</Accordion.Control>
           <Accordion.Panel>
-            <Table.ScrollContainer minWidth={650}>
+            <Table.ScrollContainer
+              minWidth={650}
+              type="native"
+              tabIndex={0}
+              role="region"
+              aria-label="Tabela de dados dos gráficos"
+            >
               <Table>
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th>Início</Table.Th>
-                    <Table.Th>Fim exclusivo</Table.Th>
-                    <Table.Th>Checks</Table.Th>
-                    <Table.Th>Disponibilidade</Table.Th>
-                    <Table.Th>Média</Table.Th>
-                    <Table.Th>p95</Table.Th>
+                    <Table.Th scope="col">Início</Table.Th>
+                    <Table.Th scope="col">Fim exclusivo</Table.Th>
+                    <Table.Th scope="col">Checks</Table.Th>
+                    <Table.Th scope="col">Disponibilidade</Table.Th>
+                    <Table.Th scope="col">Média</Table.Th>
+                    <Table.Th scope="col">p95</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>

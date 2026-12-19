@@ -15,6 +15,9 @@ body {
 .mantine-AppShell-navbar {
   background: var(--mantine-color-body);
 }
+.mantine-AppShell-navbar[inert] {
+  visibility: hidden;
+}
 .brand-mark {
   display: grid;
   place-items: center;
@@ -22,22 +25,31 @@ body {
   height: 36px;
   border-radius: 9px;
   color: white;
-  background: #087f5b;
+  background: var(--mantine-color-teal-8);
   font-size: 30px;
   font-weight: 700;
 }
 .brand-dot {
   color: var(--mantine-color-teal-7);
 }
-.sidebar-note {
-  margin-top: auto;
-  padding: 18px 8px;
-  border-top: 1px solid var(--mantine-color-default-border);
+.app-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xl);
 }
-main {
-  scroll-margin-top: 96px;
+#main-content,
+.app-footer {
+  width: 100%;
   max-width: 1420px;
-  margin: 0 auto;
+  margin-inline: auto;
+}
+#main-content {
+  scroll-margin-top: 96px;
+}
+.app-footer {
+  margin-block-start: auto;
+  padding-block: var(--mantine-spacing-md);
+  border-top: 1px solid var(--mantine-color-default-border);
 }
 :focus-visible {
   outline: 3px solid var(--mantine-color-teal-text);
@@ -56,6 +68,7 @@ main {
 .metric-value {
   font-size: clamp(24px, 3vw, 34px);
   font-weight: 650;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
   letter-spacing: -1px;
 }
