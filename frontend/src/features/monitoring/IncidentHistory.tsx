@@ -92,7 +92,11 @@ export function IncidentHistory({
               {data.items.map((incident) => (
                 <Table.Tr key={incident.first_failure_id}>
                   <Table.Td>
-                    <Badge color={incident.is_open ? 'orange' : 'teal'}>
+                    <Badge
+                      color="teal"
+                      miw="max-content"
+                      variant={incident.is_open ? 'default' : 'filled'}
+                    >
                       {incident.is_open ? 'Aberto no período' : 'Resolvido'}
                     </Badge>
                   </Table.Td>

@@ -74,6 +74,23 @@ Vitest runs rule and component tests with Testing Library and MSW.
   requests across the application. Percentiles are never combined. Chart gaps
   are not filled with zero. An equivalent table is available.
 
+### Incident history
+
+The table uses local time and seconds for durations and gaps. “Open in the
+period” means no recovery check was recorded before the selected end time.
+A truncated start indicates a prior failure or an unavailable predecessor.
+The first visible failure is the displayed start. Each page has up to 20
+incidents. The URL's `incidentPage` parameter is independent of check-history
+pagination. Changing the shared window resets both. The table can scroll
+horizontally and receive keyboard focus.
+
+A disposable Chromium validation compared two pages with PostgreSQL and the
+API, checked the incident section with axe in both themes, and verified
+horizontal scrolling on mobile. It also exercised the empty state, the real
+HTTP 422 limit, and retry after an injected HTTP 503. See the
+[incident contract](monitoring.md#derived-incidents) and
+[mobile capture](../images/incidents-mobile.webp).
+
 ## Refresh and cache
 
 The overview refreshes every 30 seconds. The detail page queries its service's

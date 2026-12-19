@@ -32,6 +32,10 @@ reliability. Prometheus and OpenTelemetry expose how the platform itself behaves
 - **Reliability views.** Compare status, check history, availability, mean
   latency and p95. Historical filters use fixed time windows, and the dashboard
   can show charts or the underlying data table.
+- **Observed incidents.** Review consecutive unsuccessful checks, recovery,
+  observed duration, and gaps in the selected window. A run can remain open
+  at the window boundary, and a missing predecessor can obscure its onset.
+  The elapsed time between samples does not establish continuous downtime.
 - **API contract.** FastAPI exposes Swagger UI, liveness and database readiness.
   CI verifies the OpenAPI contract used to generate frontend types.
 
@@ -44,6 +48,14 @@ reliability. Prometheus and OpenTelemetry expose how the platform itself behaves
 | --- | --- |
 | ![Check history table for a synthetic service](docs/images/history.webp) | ![Availability and latency charts for a synthetic period](docs/images/charts.webp) |
 | Seeded history exercises timestamps, ordering and pagination. | The same fixture supplies availability and response-time samples. |
+
+| Observed incidents | Truncated start in dark mode |
+| --- | --- |
+| ![Open and resolved incidents with check counts and observation gaps](docs/images/incidents-desktop.webp) | ![Paginated incident history with a truncated start](docs/images/incidents-truncated-dark.webp) |
+
+[Mobile incident history](docs/images/incidents-mobile.webp) ·
+[Window limit feedback](docs/images/incidents-limit.webp) ·
+[Incident contract and synthetic SQL measurements](docs/operations/monitoring.md#derived-incidents)
 
 ## Architecture
 

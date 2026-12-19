@@ -35,6 +35,7 @@ export function PeriodFilter({
           <Group align="flex-end">
             <TextInput
               type="datetime-local"
+              maw="100%"
               label="Início · horário local"
               value={start}
               onChange={(event) => setStart(event.currentTarget.value)}
@@ -42,6 +43,7 @@ export function PeriodFilter({
             />
             <TextInput
               type="datetime-local"
+              maw="100%"
               label="Fim · horário local (exclusivo)"
               value={end}
               onChange={(event) => setEnd(event.currentTarget.value)}

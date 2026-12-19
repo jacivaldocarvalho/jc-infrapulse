@@ -205,6 +205,14 @@ accepted query used temporary sort space. The rejected query skipped
 processing the observations into runs. These local timings are synthetic and
 exclude API and network overhead.
 
+The browser validation used fixed UTC timestamps in a disposable Compose
+database. It compared the ordered PostgreSQL checks with all 21 derived API
+items and the two browser pages. A failure and recovery sharing a timestamp
+produced a zero-second duration and gap. A higher check ID opened a separate
+incident at that same timestamp. The open run had a 25-second observation gap,
+and a failure before the window marked the oldest run's start as truncated.
+The 100,001-check fixture returned HTTP 422 with no partial incident page.
+
 A missing service returns 404; invalid UUIDs or parameters return 422. An
 existing service without history returns empty data with HTTP 200. Inactive
 services retain queryable data.
