@@ -5,20 +5,27 @@
 [![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](compose.yaml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-InfraPulse is a local API reliability platform. A FastAPI control plane manages
-HTTP targets, a separate worker checks them, and a React dashboard shows the
-latest outcome, persisted history, availability and response-time percentiles.
-The same stack exposes its own behavior through Prometheus metrics and
-OpenTelemetry traces.
+InfraPulse is a local API reliability and observability platform. A FastAPI
+control plane manages HTTP targets, a dedicated worker records check outcomes
+in PostgreSQL, and a React dashboard presents current status and historical
+reliability. Prometheus and OpenTelemetry expose how the platform itself behaves.
 
-![InfraPulse service list filtered to two synthetic services](docs/images/frontend.webp)
+![Light desktop dashboard showing global inventory and synthetic service status](docs/images/dashboard-desktop.webp)
 
-*React service list filtered to the two disposable portfolio fixtures.*
+*Running InfraPulse in Chromium against an isolated PostgreSQL fixture.*
+
+| Filtered dashboard in dark mode | Mobile dashboard |
+| --- | --- |
+| ![Dark dashboard filtered by name, activity, and failure state](docs/images/dashboard-filtered-dark.webp) | ![Mobile dashboard with stacked inventory cards and service status](docs/images/dashboard-mobile.webp) |
 
 ## What you can verify
 
 - **Service management.** Register, edit, pause and delete HTTP targets. Filter
-  by activity, page through the registry and inspect a service through the dashboard or API.
+  by name, activity, and last check status. The URL preserves filters and pagination.
+- **Dashboard data flow.** One overview request supplies the visible rows,
+  filtered total, and global inventory from a single PostgreSQL statement.
+  Failed refreshes retain the last successful snapshot and flag it as stale.
+  [Stale-data screenshot](docs/images/dashboard-stale.webp)
 - **Monitoring.** The worker schedules checks, limits response size and duration,
   and persists outcomes in PostgreSQL. The URL policy checks the destination
   and resolved address before connecting.
@@ -137,10 +144,12 @@ make test
 make lint
 ```
 
-- **Browser integration.** Local Chromium checks covered creation, edits,
-  pause, reload and deletion. The worker persisted 200/UP and 503/DOWN.
-  Synthetic records exercised activity and period filters, registry pagination
-  (10/1), history pagination (20/5) and an 80% availability result.
+- **Dashboard verification.** The disposable Compose suite exercised CRUD,
+  history, Nginx routing, deletion races, mobile layout, keyboard navigation,
+  and accessibility in both themes. A separate Chromium request audit observed
+  one overview request on initial load and one on manual refresh. It also
+  exercised combined filters, pagination, and stale data after an injected 503.
+  [Frontend guide](docs/operations/frontend.md)
 - **Telemetry.** Four provisioned Grafana dashboards loaded. Queries through
   Grafana returned Prometheus metrics and Tempo traces. Prometheus evaluated
   22 rules, and an injected test alert reached Alertmanager's local receiver
@@ -160,10 +169,11 @@ make lint
   The application has no authentication or authorization. Production hosting,
   continuous deployment and production readiness approval remain pending.
 - The worker is single-replica, Alertmanager routes locally and traces are best
-  effort. The Tempo ingester returned 503 during its startup grace period and
-  logged discarded incomplete WAL blocks on restart. Trace preservation across
-  restart remains unverified. Grafana logged duplicate `table` registration
-  and missing optional provisioning directories. Dashboard queries succeeded.
+  effort. The Tempo ingester returned 503 during startup and discarded an
+  incomplete WAL block during replay. One synthetic trace remained queryable
+  through Grafana after a forced Tempo stop and restart. Graceful shutdown
+  remains unresolved. Grafana 12.1.0 logged duplicate `table` registration.
+  [Observability notes](docs/operations/observability.md)
 - Retention remains a read-only preview. Recovery evidence is synthetic,
   `external_backup_valid: false`, and RPO/RTO remain provisional at 24 hours
   and four hours. Representative API SLO attainment and effective telemetry
