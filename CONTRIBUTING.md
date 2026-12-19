@@ -4,10 +4,8 @@ InfraPulse uses GitHub Flow. Create a temporary branch from the latest `main` an
 
 Changes to `main` go through a PR and the required `ci-required` check. After
 merging, verify CI on `main` and remove the temporary branch when it is no
-longer needed. Dependabot version updates follow the same review workflow.
-Review existing dependency PRs that still target `develop` before replacing
-or retargeting them. The historical `develop` branch is preserved during the
-transition.
+longer needed. Scheduled Dependabot version updates are paused. Submit
+dependency updates as reviewed PRs to `main`.
 
 ## Local setup
 
