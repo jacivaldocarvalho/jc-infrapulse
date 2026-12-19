@@ -338,7 +338,9 @@ test.describe('daylight-saving period controls', () => {
 
     await start.fill('01/11/2026 01:45');
     const occurrences = page.getByRole('radiogroup', { name: 'Ocorrência do início' });
-    await expect(page.getByText('O horário local ocorre duas vezes.', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('O horário local ocorre duas vezes.', { exact: true }),
+    ).toBeVisible();
     await expect(second).not.toBeChecked();
     expect(checkUrls).toHaveLength(2);
     await occurrences.getByRole('radio', { name: '1ª ocorrência · UTC−04:00' }).check();
