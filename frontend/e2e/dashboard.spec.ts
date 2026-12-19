@@ -119,7 +119,6 @@ test('history filters combine before paging and leave incidents and graphs indep
   await history.getByLabel('Código HTTP').fill('200');
   await history.getByLabel('Latência mínima (ms)').fill('12');
   await history.getByLabel('Latência máxima (ms)').fill('14');
-  await history.getByRole('button', { name: 'Aplicar filtros' }).click();
   await expect(history.getByText('Página 1', { exact: true })).toBeVisible();
   await expect(history.getByText('3 verificações', { exact: true })).toBeVisible();
   await expect(history.locator('tbody tr')).toHaveCount(3);
@@ -135,7 +134,6 @@ test('history filters combine before paging and leave incidents and graphs indep
   expect(new URL(page.url()).searchParams.has('max_latency_ms')).toBe(false);
 
   await history.getByLabel('Código HTTP').fill('503');
-  await history.getByRole('button', { name: 'Aplicar filtros' }).click();
   await expect(history.getByText('Nenhuma verificação corresponde aos filtros')).toBeVisible();
 });
 test('empty periods remain unknown, including empty charts', async ({ page }) => {
@@ -233,7 +231,14 @@ test('desktop and mobile keyboard navigation, both themes and accessibility', as
   const expand = page.getByRole('button', { name: 'Expandir barra lateral' });
   await expect(expand).toBeFocused();
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toHaveCount(0);
+  const navigation = page.getByRole('navigation', { name: 'Navegação principal' });
+  await expect(navigation).toBeVisible();
+  expect((await navigation.boundingBox())?.width).toBeLessThan(100);
+  await expect(navigation.getByRole('link', { name: 'Visão geral' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(navigation.getByRole('link', { name: 'Jacivaldo Carvalho' })).toHaveText('JC');
   await page.reload();
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('link', { name: 'Jacivaldo Carvalho' })).toHaveAttribute(
@@ -253,7 +258,9 @@ test('desktop and mobile keyboard navigation, both themes and accessibility', as
     'page',
   );
   await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .toBe(true);
   await page.screenshot({ path: testInfo.outputPath('dashboard-mobile.png'), fullPage: true });
   await page.goto('/services/new');
   await page.reload();
@@ -261,4 +268,46 @@ test('desktop and mobile keyboard navigation, both themes and accessibility', as
   await page.getByLabel('Nome do serviço').focus();
   await page.keyboard.type('Keyboard API');
   await expect(page.getByLabel('Nome do serviço')).toHaveValue('Keyboard API');
+});
+
+test.describe('localized period controls', () => {
+  test.use({ locale: 'en-US', timezoneId: 'America/Belem' });
+
+  test('Gregorian dates use pt-BR and valid changes update the URL once', async ({ page }) => {
+    const checkUrls: string[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('/checks')) checkUrls.push(url.search);
+    });
+    await page.goto(`/services/${payments}?start=2026-10-01T15:30:00Z&end=2026-10-03T16:45:00Z`);
+    const start = page.getByRole('textbox', { name: 'Início · horário local', exact: true });
+    const end = page.getByRole('textbox', { name: 'Fim · horário local (exclusivo)', exact: true });
+    await expect(start).toHaveValue('01/10/2026 12:30');
+    await expect(end).toHaveValue('03/10/2026 13:45');
+    const openCalendar = page.getByRole('button', { name: 'Calendário: Início · horário local' });
+    await openCalendar.click();
+    const calendar = page.getByRole('dialog', { name: 'Calendário: Início · horário local' });
+    await expect(calendar.getByText('outubro de 2026')).toBeVisible();
+    const day = calendar.getByRole('button', { name: /, 1 de outubro de 2026$/ });
+    await day.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(calendar.getByRole('button', { name: /, 2 de outubro de 2026$/ })).toBeFocused();
+    const accessible = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+      .analyze();
+    expect(accessible.violations).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(calendar).toHaveCount(0);
+    await expect(openCalendar).toBeFocused();
+
+    await start.fill('31/02/2026 09:00');
+    await expect(page.getByRole('alert')).toContainText('Use datas válidas');
+    expect(checkUrls).toHaveLength(1);
+    await start.fill('02/10/2026 09:15');
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get('start'))
+      .toBe('2026-10-02T12:15:00.000Z');
+    expect(checkUrls).toHaveLength(2);
+    await expect(start).toBeFocused();
+  });
 });

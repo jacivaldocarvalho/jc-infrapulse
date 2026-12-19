@@ -61,8 +61,13 @@ Vitest runs rule and component tests with Testing Library and MSW.
 - `/status` reports the latest overall check. Metrics and history use an explicit
   `[start, end)` window of at most 90 days. Dates are sent in UTC and displayed
   in the browser's local time zone with a 24-hour clock and pt-BR formatting.
+- Date controls use a Portuguese calendar and `dd/MM/yyyy HH:mm` text
+  regardless of browser language. The browser time zone determines the
+  displayed values. Valid calendar selections apply immediately. Typed values
+  are applied after a brief pause once both bounds form a valid window.
 - Check history combines its time window with optional exact check status,
-  exact HTTP status, and inclusive latency bounds in milliseconds. Applying or
+  exact HTTP status, and inclusive latency bounds in milliseconds. Selections
+  apply immediately and valid numeric entries are debounced. Changing or
   clearing filters resets the check page. The URL retains the filters. Metrics,
   charts, and incidents share the period and remain independent of the other
   check filters.

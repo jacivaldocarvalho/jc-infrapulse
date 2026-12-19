@@ -15,6 +15,9 @@ body {
 .mantine-AppShell-navbar {
   background: var(--mantine-color-body);
 }
+.mantine-AppShell-navbar {
+  overflow-y: auto;
+}
 .mantine-AppShell-navbar[inert] {
   visibility: hidden;
 }
@@ -32,24 +35,80 @@ body {
 .brand-dot {
   color: var(--mantine-color-teal-7);
 }
-.app-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mantine-spacing-xl);
-}
-#main-content,
-.app-footer {
+#main-content {
   width: 100%;
   max-width: 1420px;
   margin-inline: auto;
-}
-#main-content {
   scroll-margin-top: 96px;
 }
-.app-footer {
+.sidebar-link {
+  border-radius: var(--mantine-radius-md);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+.sidebar-link-compact {
+  justify-content: center;
+  padding-inline: 0;
+}
+.sidebar-link-compact .mantine-NavLink-section,
+.sidebar-link-compact .mantine-NavLink-body {
+  margin: 0;
+}
+.sidebar-link-compact .mantine-NavLink-body {
+  flex: 0;
+}
+.sidebar-footer {
+  display: grid;
+  gap: var(--mantine-spacing-xs);
   margin-block-start: auto;
-  padding-block: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-xs) var(--mantine-spacing-xs);
   border-top: 1px solid var(--mantine-color-default-border);
+}
+.sidebar-footer-compact {
+  text-align: center;
+  padding-inline: 0;
+}
+.surface-card {
+  box-shadow: var(--mantine-shadow-xs);
+}
+.filter-panel {
+  background: var(--mantine-color-default-hover);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.filter-panel input {
+  font-variant-numeric: tabular-nums;
+}
+.data-table thead {
+  background: var(--mantine-color-default-hover);
+}
+.data-table th {
+  font-weight: 650;
+}
+.data-table td {
+  transition: background-color 140ms ease;
+}
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+.calendar-grid .mantine-UnstyledButton-root {
+  justify-self: center;
+}
+@media (max-width: 47.999em) {
+  .mantine-AppShell-main {
+    transition-property: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-link,
+  .data-table td,
+  .mantine-AppShell-navbar,
+  .mantine-AppShell-main {
+    transition-duration: 0s !important;
+  }
 }
 :focus-visible {
   outline: 3px solid var(--mantine-color-teal-text);

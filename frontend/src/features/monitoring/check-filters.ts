@@ -41,9 +41,11 @@ export function parseCheckFilters(
   const code = http === '' ? undefined : Number(http);
   if (code !== undefined && (!/^\d{3}$/.test(http) || code < 100 || code > 599))
     return { error: 'Informe um código HTTP inteiro de 100 a 599.' };
-  const minimum = min === '' ? undefined : Number(min);
-  const maximum = max === '' ? undefined : Number(max);
+  const minimum = min === '' ? undefined : Number(min.replace(',', '.'));
+  const maximum = max === '' ? undefined : Number(max.replace(',', '.'));
+  const decimalPattern = /^(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:e[+-]?\d+)?$/i;
   if (
+    [min, max].some((value) => value !== '' && !decimalPattern.test(value)) ||
     [minimum, maximum].some(
       (value) => value !== undefined && (!Number.isFinite(value) || value < 0),
     )

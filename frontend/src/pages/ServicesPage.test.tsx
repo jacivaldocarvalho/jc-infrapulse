@@ -73,9 +73,10 @@ describe('service inventory', () => {
     expect(input).toHaveValue('%_');
     await userEvent.clear(input);
     await userEvent.type(input, 'all');
+    await waitFor(() => expect(requests.at(-1)?.get('name')).toBe('all'));
     expect(screen.getByLabelText('URL')).toHaveTextContent('page=1');
     expect(screen.getByLabelText('URL')).toHaveTextContent('name=all');
-    await waitFor(() => expect(requests.at(-1)?.get('name')).toBe('all'));
+    expect(requests).toHaveLength(2);
     expect(requests.at(-1)?.get('offset')).toBe('0');
   });
 

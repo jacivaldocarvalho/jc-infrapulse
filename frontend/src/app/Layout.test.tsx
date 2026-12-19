@@ -41,6 +41,7 @@ describe('application shell', () => {
       'aria-expanded',
       'true',
     );
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir navegação' }));
     expect(screen.getByRole('link', { name: 'Jacivaldo Carvalho' })).toHaveAttribute(
       'href',
       'https://www.jacivaldocarvalho.com/',

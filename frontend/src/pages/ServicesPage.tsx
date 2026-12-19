@@ -6,6 +6,7 @@ import {
   Paper,
   Select,
   SimpleGrid,
+  Skeleton,
   Stack,
   Table,
   Text,
@@ -14,6 +15,7 @@ import {
 } from '@mantine/core';
 import { Link, useSearchParams } from 'react-router';
 import { useState } from 'react';
+import { useDebouncedCallback } from '@mantine/hooks';
 import { useServiceOverview } from '../features/services/queries';
 import { dateTime, formatDuration, pageNumber, stateLabel } from '../shared/lib/presentation';
 import { Empty, ErrorNotice, Loading, Updated } from '../shared/ui/Feedback';
@@ -46,11 +48,13 @@ function GlobalTotals({
       </Group>
       <SimpleGrid cols={{ base: 1, xs: 3 }}>
         {totals.map(({ label, value }) => (
-          <Paper key={label} withBorder p="lg">
+          <Paper key={label} withBorder p="lg" className="surface-card">
             <Text size="sm" c="dimmed">
               {label}
             </Text>
-            <div className="metric-value">{loading ? '…' : (value ?? '—')}</div>
+            <div className="metric-value">
+              {loading ? <Skeleton height={32} w={60} aria-hidden="true" /> : (value ?? '—')}
+            </div>
           </Paper>
         ))}
       </SimpleGrid>
@@ -68,6 +72,9 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
   const activity = params.get('activity');
   const isActive = activity === 'active' ? true : activity === 'inactive' ? false : undefined;
   const name = (params.get('name') ?? '').replaceAll('\0', '').slice(0, 120);
+  const [nameDraft, setNameDraft] = useState({ source: name, value: name });
+  if (nameDraft.source !== name) setNameDraft({ source: name, value: name });
+  const searchName = nameDraft.source === name ? nameDraft.value : name;
   const stateParam = params.get('state');
   const state =
     stateParam === 'up' || stateParam === 'failing' || stateParam === 'unchecked'
@@ -84,12 +91,26 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
     list.data
       ? services.filter((service) => stateLabel(service.last_status) === label).length
       : '—';
-  const updateParams = (key: string, value: string) => {
+  const writeParams = (key: string, value: string, pendingName?: string) => {
     const next = new URLSearchParams(params);
     if (value === '' || (key !== 'name' && value === 'all')) next.delete(key);
     else next.set(key, value);
+    if (pendingName !== undefined) {
+      if (pendingName) next.set('name', pendingName);
+      else next.delete('name');
+    }
+    if (next.toString() === params.toString()) return;
     if (key !== 'page') next.set('page', '1');
     setParams(next, { replace: key === 'name' });
+  };
+  const applyName = useDebouncedCallback((value: string, source: string) => {
+    if (source === name && value !== name) writeParams('name', value);
+  }, 350);
+  const updateParams = (key: string, value: string) => {
+    if (key !== 'page' && searchName !== name) {
+      applyName.cancel();
+      writeParams(key, value, searchName);
+    } else writeParams(key, value);
   };
   const refresh = () => {
     void list.refetch();
@@ -117,7 +138,7 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
         </Button>
       </Group>
       {dashboard && <GlobalTotals inventory={inventory} loading={list.isPending} />}
-      <Paper withBorder p="lg">
+      <Paper withBorder p="lg" className="surface-card">
         <Group justify="space-between" mb="md">
           <div>
             <Title order={2} size="h4">
@@ -147,17 +168,22 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
           Atividade é independente do último resultado.
         </Text>
       </Paper>
-      <Paper withBorder>
-        <Group justify="space-between" p="lg">
+      <Paper withBorder className="surface-card">
+        <Group justify="space-between" p="lg" className="filter-panel">
           <Group align="flex-end">
             <TextInput
               label="Nome"
-              value={name}
+              value={searchName}
               maxLength={120}
-              onChange={(event) => updateParams('name', event.currentTarget.value)}
+              onChange={(event) => {
+                const value = event.currentTarget.value.replaceAll('\0', '');
+                setNameDraft({ source: name, value });
+                applyName(value, name);
+              }}
             />
             <Select
               label="Atividade"
+              allowDeselect={false}
               value={isActive === undefined ? 'all' : activity}
               data={[
                 { value: 'all', label: 'Todos' },
@@ -169,6 +195,7 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
             />
             <Select
               label="Último estado"
+              allowDeselect={false}
               value={state ?? 'all'}
               data={[
                 { value: 'all', label: 'Todos' },
@@ -181,6 +208,7 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
             />
             <Select
               label="Por página"
+              allowDeselect={false}
               value={String(limit)}
               data={['10', '20', '50']}
               onChange={(value) => updateParams('limit', value ?? '20')}
@@ -236,7 +264,12 @@ export default function ServicesPage({ dashboard = false }: { dashboard?: boolea
               role="region"
               aria-label="Tabela de serviços"
             >
-              <Table verticalSpacing="md" horizontalSpacing="lg" highlightOnHover>
+              <Table
+                className="data-table"
+                verticalSpacing="md"
+                horizontalSpacing="lg"
+                highlightOnHover
+              >
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>Serviço</Table.Th>

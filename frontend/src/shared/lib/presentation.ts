@@ -35,6 +35,31 @@ export function localInput(iso: string): string {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
+export function formatLocalDateTimeInput(iso: string): string {
+  const [date, time] = localInput(iso).split('T');
+  return `${date.split('-').reverse().join('/')} ${time}`;
+}
+
+export function parseLocalDateTimeInput(value: string): Date | null {
+  const parts = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/.exec(value.trim());
+  if (!parts) return null;
+  const [, day, month, year, hour, minute] = parts;
+  if (year === '0000') return null;
+  const date = new Date(0);
+  date.setFullYear(Number(year), Number(month) - 1, Number(day));
+  date.setHours(Number(hour), Number(minute), 0, 0);
+  // Reject overflows and local times skipped by a daylight-saving transition.
+  if (
+    date.getFullYear() !== Number(year) ||
+    date.getMonth() + 1 !== Number(month) ||
+    date.getDate() !== Number(day) ||
+    date.getHours() !== Number(hour) ||
+    date.getMinutes() !== Number(minute)
+  )
+    return null;
+  return date;
+}
+
 export function number(value: number | null | undefined, unit = ''): string {
   return value == null || !Number.isFinite(value)
     ? MISSING

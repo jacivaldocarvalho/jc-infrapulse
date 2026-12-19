@@ -7,6 +7,7 @@ import {
   Group,
   Paper,
   SimpleGrid,
+  Skeleton,
   Stack,
   Table,
   Tabs,
@@ -62,6 +63,11 @@ function Detail({ id }: { id: string }) {
     filters,
   );
   const changeWindow = (next: Window) => {
+    if (
+      Date.parse(next.start) === Date.parse(window.start) &&
+      Date.parse(next.end) === Date.parse(window.end)
+    )
+      return;
     const query = new URLSearchParams(params);
     query.set('start', next.start);
     query.set('end', next.end);
@@ -187,11 +193,7 @@ function Detail({ id }: { id: string }) {
         </Alert>
       ) : (
         <>
-          <PeriodFilter
-            key={`${window.start}:${window.end}`}
-            window={window}
-            onChange={changeWindow}
-          />
+          <PeriodFilter window={window} onChange={changeWindow} />
           <Group justify="space-between">
             <Text size="sm" c="dimmed">
               {dateTime(window.start)} → {dateTime(window.end)} · horário local
@@ -209,7 +211,15 @@ function Detail({ id }: { id: string }) {
             </Button>
           </Group>
           {metrics.isPending ? (
-            <Loading label="Carregando métricas do período…" />
+            <SimpleGrid
+              cols={{ base: 1, xs: 2, lg: 4 }}
+              role="status"
+              aria-label="Carregando métricas do período"
+            >
+              {[1, 2, 3, 4].map((item) => (
+                <Skeleton key={item} height={96} aria-hidden="true" />
+              ))}
+            </SimpleGrid>
           ) : metrics.data ? (
             <Stack gap="sm">
               {metrics.isError && <ErrorNotice error={metrics.error} stale />}
@@ -220,7 +230,7 @@ function Detail({ id }: { id: string }) {
                   ['Duração p95', formatDuration(metrics.data.p95_response_time_ms)],
                   ['Verificações no período', number(metrics.data.total_checks)],
                 ].map(([label, value]) => (
-                  <Paper key={label} withBorder p="lg">
+                  <Paper key={label} withBorder p="lg" className="surface-card">
                     <Text size="sm" c="dimmed">
                       {label}
                     </Text>
@@ -279,7 +289,12 @@ function Detail({ id }: { id: string }) {
                     onPageChange={(nextPage) => changePage('incidentPage', nextPage)}
                   />
                 )}
-                <Paper withBorder component="section" aria-label="Histórico de verificações">
+                <Paper
+                  withBorder
+                  component="section"
+                  aria-label="Histórico de verificações"
+                  className="surface-card"
+                >
                   <Group justify="space-between" p="lg">
                     <div>
                       <Title order={2} size="h4">
@@ -293,11 +308,7 @@ function Detail({ id }: { id: string }) {
                       {filterError ? '—' : (checks.data?.total ?? '—')} verificações
                     </Text>
                   </Group>
-                  <CheckHistoryFilters
-                    key={JSON.stringify(filterInput)}
-                    initial={filterInput}
-                    onApply={changeFilters}
-                  />
+                  <CheckHistoryFilters initial={filterInput} onApply={changeFilters} />
                   {filterError && (
                     <Alert role="alert" color="red" mx="lg" mb="lg" title="Filtros inválidos">
                       {filterError}
@@ -335,8 +346,19 @@ function Detail({ id }: { id: string }) {
                         />
                       ) : (
                         checks.data && (
-                          <Table.ScrollContainer minWidth={720}>
-                            <Table verticalSpacing="sm" horizontalSpacing="lg">
+                          <Table.ScrollContainer
+                            minWidth={720}
+                            type="native"
+                            tabIndex={0}
+                            role="region"
+                            aria-label="Tabela de verificações"
+                          >
+                            <Table
+                              className="data-table"
+                              verticalSpacing="sm"
+                              horizontalSpacing="lg"
+                              highlightOnHover
+                            >
                               <Table.Thead>
                                 <Table.Tr>
                                   <Table.Th>Horário</Table.Th>

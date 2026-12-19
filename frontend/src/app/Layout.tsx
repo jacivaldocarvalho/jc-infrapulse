@@ -8,6 +8,8 @@ import {
   NavLink,
   Stack,
   Text,
+  ThemeIcon,
+  Tooltip,
   Title,
   useMantineColorScheme,
   useMatches,
@@ -23,7 +25,8 @@ export function Layout() {
     defaultValue: false,
     getInitialValueInEffect: false,
   });
-  const navbarCollapsed = useMatches({ base: !opened, sm: desktopCollapsed });
+  const navbarCollapsed = useMatches({ base: !opened, sm: false });
+  const compact = useMatches({ base: false, sm: desktopCollapsed });
   const mobileToggle = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
   const followLink = () => {
@@ -41,9 +44,9 @@ export function Layout() {
     <AppShell
       header={{ height: 72 }}
       navbar={{
-        width: 232,
+        width: desktopCollapsed ? 68 : 232,
         breakpoint: 'sm',
-        collapsed: { mobile: !opened, desktop: desktopCollapsed },
+        collapsed: { mobile: !opened },
       }}
       padding={{ base: 'md', md: 'xl' }}
     >
@@ -52,7 +55,7 @@ export function Layout() {
       </a>
       <AppShell.Header>
         <Group h="100%" px={{ base: 'md', sm: 'lg' }} justify="space-between" wrap="nowrap">
-          <Group gap="sm">
+          <Group gap="sm" wrap="nowrap">
             <Burger
               ref={mobileToggle}
               opened={opened}
@@ -97,7 +100,7 @@ export function Layout() {
       <AppShell.Navbar
         id="primary-navigation"
         aria-label="Navegação principal"
-        p="md"
+        p={compact ? 'xs' : 'md'}
         inert={navbarCollapsed}
         aria-hidden={navbarCollapsed || undefined}
         onKeyDown={(event) => {
@@ -107,28 +110,51 @@ export function Layout() {
           }
         }}
       >
-        <Text size="xs" c="dimmed" fw={700} tt="uppercase" mb="md">
-          Área de trabalho
-        </Text>
-        <Stack gap={6}>
-          <NavLink
-            component={RouterLink}
-            to="/"
-            end
-            label="Visão geral"
-            leftSection={<span aria-hidden="true">▦</span>}
-            active={location.pathname === '/'}
-            onClick={followLink}
-          />
-          <NavLink
-            component={RouterLink}
-            to="/services"
-            label="Serviços"
-            leftSection={<span aria-hidden="true">▤</span>}
-            active={location.pathname.startsWith('/services')}
-            onClick={followLink}
-          />
+        {!compact && (
+          <Text size="xs" c="dimmed" fw={700} tt="uppercase" px="xs" mb="sm">
+            Área de trabalho
+          </Text>
+        )}
+        <Stack gap="xs">
+          {[
+            { to: '/', label: 'Visão geral', icon: '▦' },
+            { to: '/services', label: 'Serviços', icon: '▤' },
+          ].map(({ to, label, icon }) => (
+            <Tooltip key={to} label={label} position="right" disabled={!compact}>
+              <NavLink
+                component={RouterLink}
+                to={to}
+                end={to === '/'}
+                aria-label={label}
+                label={compact ? undefined : label}
+                leftSection={
+                  <ThemeIcon variant="light" size="sm" aria-hidden="true">
+                    {icon}
+                  </ThemeIcon>
+                }
+                active={to === '/' ? location.pathname === '/' : location.pathname.startsWith(to)}
+                className={compact ? 'sidebar-link sidebar-link-compact' : 'sidebar-link'}
+                onClick={followLink}
+              />
+            </Tooltip>
+          ))}
         </Stack>
+        <footer className={compact ? 'sidebar-footer sidebar-footer-compact' : 'sidebar-footer'}>
+          <Text size="xs" c="dimmed">
+            © {new Date().getFullYear()}
+            {!compact && ' InfraPulse'}
+          </Text>
+          <Anchor
+            href="https://www.jacivaldocarvalho.com/"
+            aria-label="Jacivaldo Carvalho"
+            title={compact ? 'Jacivaldo Carvalho' : undefined}
+            underline="always"
+            c="teal"
+            size="xs"
+          >
+            {compact ? 'JC' : 'Jacivaldo Carvalho'}
+          </Anchor>
+        </footer>
       </AppShell.Navbar>
       <AppShell.Main component="div" className="app-main">
         <main ref={main} id="main-content" tabIndex={-1}>
@@ -136,19 +162,6 @@ export function Layout() {
             <Outlet />
           </Suspense>
         </main>
-        <footer className="app-footer">
-          <Group justify="space-between" gap="xs">
-            <Text size="sm" c="dimmed">
-              © {new Date().getFullYear()} InfraPulse.
-            </Text>
-            <Text size="sm" c="dimmed">
-              Desenvolvido por{' '}
-              <Anchor href="https://www.jacivaldocarvalho.com/" underline="always" c="teal">
-                Jacivaldo Carvalho
-              </Anchor>
-            </Text>
-          </Group>
-        </footer>
       </AppShell.Main>
     </AppShell>
   );
