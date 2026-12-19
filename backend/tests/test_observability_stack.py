@@ -1,5 +1,6 @@
 """Real stack checks; invoked only in the isolated observability Compose project."""
 
+import base64
 import os
 import time
 from collections.abc import Callable
@@ -242,3 +243,53 @@ def test_collector_outage_real_processes() -> None:
             print("COLLECTOR OUTAGE: API ready, worker persisted UP, exporter available")
         finally:
             client.delete(f"http://api:8000/api/v1/services/{identifier}").raise_for_status()
+
+
+def test_trace_restart() -> None:
+    trace_id = os.environ.get("INFRAPULSE_RESTART_TRACE")
+    if trace_id is None:
+        pytest.skip("Requires the restart orchestrator")
+    phase = os.environ["INFRAPULSE_RESTART_PHASE"]
+    assert phase in {"before", "after"}
+    span_id = trace_id[:16]
+    with httpx.Client(timeout=5, trust_env=False) as client:
+        eventually(lambda: client.get("http://tempo:3200/ready").status_code == 200)
+        if phase == "before":
+            now = time.time_ns()
+            response = client.post(
+                "http://otel-collector:4318/v1/traces",
+                json={
+                    "resourceSpans": [
+                        {
+                            "scopeSpans": [
+                                {
+                                    "spans": [
+                                        {
+                                            "traceId": trace_id,
+                                            "spanId": span_id,
+                                            "name": "disposable-restart-check",
+                                            "startTimeUnixNano": str(now - 1_000_000),
+                                            "endTimeUnixNano": str(now),
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+            )
+            response.raise_for_status()
+
+        def same_span() -> bool:
+            response = client.get(
+                f"http://grafana:3000/api/datasources/proxy/uid/tempo/api/traces/{trace_id}",
+                auth=("admin", os.environ["GRAFANA_ADMIN_PASSWORD"]),
+            )
+            response.raise_for_status()
+            return all(
+                base64.b64encode(bytes.fromhex(identifier)) in response.content
+                for identifier in (trace_id, span_id)
+            )
+
+        eventually(same_span)
+        print(f"TRACE_RESTART {phase} {trace_id} HTTP 200")
