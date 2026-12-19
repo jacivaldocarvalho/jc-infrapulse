@@ -130,7 +130,7 @@ class LockedInstallTests(unittest.TestCase):
             )
             self.assertTrue(audit(root)["python-hashes"])
 
-    def test_dependabot_targets_reviewable_updates_without_merge_automation(
+    def test_dependabot_version_updates_are_paused(
         self,
     ) -> None:
         document = yaml_document(ROOT, ROOT / ".github/dependabot.yml")
@@ -147,7 +147,7 @@ class LockedInstallTests(unittest.TestCase):
         for update in document["updates"]:
             self.assertEqual(update["target-branch"], "main")
             self.assertEqual(update["schedule"]["interval"], "weekly")
-            self.assertEqual(update["open-pull-requests-limit"], 3)
+            self.assertEqual(update["open-pull-requests-limit"], 0)
             self.assertNotIn("auto-merge", update)
 
 
