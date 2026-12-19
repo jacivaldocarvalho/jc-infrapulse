@@ -10,14 +10,17 @@ export function LocalDateTimeField({
   label,
   value,
   onChange,
+  error,
 }: {
   label: string;
   value: string;
+  error?: string;
   onChange: (value: string, immediate?: boolean) => void;
 }) {
   const [opened, setOpened] = useState(false);
   const [cursor, setCursor] = useState(() => new Date());
-  const selected = parseLocalDateTimeInput(value);
+  const parsed = parseLocalDateTimeInput(value);
+  const selected = parsed.kind === 'valid' ? parsed.occurrences[0] : undefined;
   const focusedDay = useRef<HTMLButtonElement>(null);
   const focusRequested = useRef(false);
   useLayoutEffect(() => {
@@ -37,6 +40,7 @@ export function LocalDateTimeField({
   return (
     <TextInput
       label={label}
+      error={error ? <span role="alert">{error}</span> : undefined}
       placeholder="dd/MM/yyyy HH:mm"
       description="dd/MM/aaaa HH:mm"
       value={value}

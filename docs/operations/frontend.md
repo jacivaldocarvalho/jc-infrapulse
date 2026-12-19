@@ -65,6 +65,10 @@ Vitest runs rule and component tests with Testing Library and MSW.
   regardless of browser language. The browser time zone determines the
   displayed values. Valid calendar selections apply immediately. Typed values
   are applied after a brief pause once both bounds form a valid window.
+  An unchanged local time keeps its original UTC instant, including seconds
+  and the selected occurrence of a repeated hour. For a new repeated time,
+  choose the occurrence by its UTC offset. Times skipped by a clock change
+  show an error and leave the last valid window in place.
 - Check history combines its time window with optional exact check status,
   exact HTTP status, and inclusive latency bounds in milliseconds. Selections
   apply immediately and valid numeric entries are debounced. Changing or

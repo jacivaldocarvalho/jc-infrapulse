@@ -311,3 +311,61 @@ test.describe('localized period controls', () => {
     await expect(start).toBeFocused();
   });
 });
+
+test.describe('daylight-saving period controls', () => {
+  test.use({ timezoneId: 'America/New_York' });
+
+  test('preserves the original occurrence and asks before applying a new repeated hour', async ({
+    page,
+  }) => {
+    const checkUrls: URL[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('/checks')) checkUrls.push(url);
+    });
+    await page.goto(
+      `/services/${payments}?start=2026-11-01T06:30:42.123Z&end=2026-11-01T08:00:00Z`,
+    );
+    const start = page.getByRole('textbox', { name: 'Início · horário local', exact: true });
+    const end = page.getByRole('textbox', { name: 'Fim · horário local (exclusivo)', exact: true });
+    await expect(start).toHaveValue('01/11/2026 01:30');
+    const second = page.getByRole('radio', { name: '2ª ocorrência · UTC−05:00' });
+    await expect(second).toBeChecked();
+    await end.fill('01/11/2026 02:15');
+    await expect.poll(() => checkUrls.length).toBe(2);
+    expect(checkUrls[1].searchParams.get('start')).toBe('2026-11-01T06:30:42.123Z');
+    expect(checkUrls[1].searchParams.get('end')).toBe('2026-11-01T07:15:00.000Z');
+
+    await start.fill('01/11/2026 01:45');
+    const occurrences = page.getByRole('radiogroup', { name: 'Ocorrência do início' });
+    await expect(page.getByText('O horário local ocorre duas vezes.', { exact: true })).toBeVisible();
+    await expect(second).not.toBeChecked();
+    expect(checkUrls).toHaveLength(2);
+    await occurrences.getByRole('radio', { name: '1ª ocorrência · UTC−04:00' }).check();
+    await expect.poll(() => checkUrls.length).toBe(3);
+    expect(checkUrls[2].searchParams.get('start')).toBe('2026-11-01T05:45:00.000Z');
+    await occurrences.getByRole('radio', { name: '2ª ocorrência · UTC−05:00' }).check();
+    await expect.poll(() => checkUrls.length).toBe(4);
+    expect(checkUrls[3].searchParams.get('start')).toBe('2026-11-01T06:45:00.000Z');
+    await page.reload();
+    await expect(start).toHaveValue('01/11/2026 01:45');
+    await expect(second).toBeChecked();
+  });
+
+  test('rejects a skipped DST hour without issuing a request', async ({ page }) => {
+    const checkUrls: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.endsWith('/checks')) checkUrls.push(request.url());
+    });
+    await page.goto(`/services/${payments}?start=2026-03-08T06:00:00Z&end=2026-03-08T09:00:00Z`);
+    const start = page.getByRole('textbox', { name: 'Início · horário local', exact: true });
+    await start.fill('08/03/2026 02:30');
+    await expect(page.getByRole('alert')).toContainText('Este horário local não existe');
+    await expect(start).toHaveAttribute('aria-invalid', 'true');
+    expect(checkUrls).toHaveLength(1);
+    await start.fill('08/03/2026 03:30');
+    await expect.poll(() => checkUrls.length).toBe(2);
+    expect(new URL(checkUrls[1]).searchParams.get('start')).toBe('2026-03-08T07:30:00.000Z');
+    await expect(start).not.toHaveAttribute('aria-invalid', 'true');
+  });
+});

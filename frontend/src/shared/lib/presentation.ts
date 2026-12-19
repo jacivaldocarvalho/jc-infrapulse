@@ -32,7 +32,15 @@ export function dateTime(
 
 export function localInput(iso: string): string {
   const date = new Date(iso);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  return utcClock(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+    date.getHours(),
+    date.getMinutes(),
+  )
+    .toISOString()
+    .slice(0, 16);
 }
 
 export function formatLocalDateTimeInput(iso: string): string {
@@ -40,24 +48,70 @@ export function formatLocalDateTimeInput(iso: string): string {
   return `${date.split('-').reverse().join('/')} ${time}`;
 }
 
-export function parseLocalDateTimeInput(value: string): Date | null {
-  const parts = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/.exec(value.trim());
-  if (!parts) return null;
-  const [, day, month, year, hour, minute] = parts;
-  if (year === '0000') return null;
+export type LocalDateTimeResolution =
+  { kind: 'invalid' | 'nonexistent' } | { kind: 'valid'; occurrences: Date[] };
+
+function utcClock(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second = 0,
+): Date {
   const date = new Date(0);
-  date.setFullYear(Number(year), Number(month) - 1, Number(day));
-  date.setHours(Number(hour), Number(minute), 0, 0);
-  // Reject overflows and local times skipped by a daylight-saving transition.
-  if (
-    date.getFullYear() !== Number(year) ||
-    date.getMonth() + 1 !== Number(month) ||
-    date.getDate() !== Number(day) ||
-    date.getHours() !== Number(hour) ||
-    date.getMinutes() !== Number(minute)
-  )
-    return null;
+  date.setUTCFullYear(year, month, day);
+  date.setUTCHours(hour, minute, second, 0);
   return date;
+}
+
+function offsetAt(timestamp: number): number {
+  const date = new Date(timestamp);
+  return (
+    utcClock(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+      date.getHours(),
+      date.getMinutes(),
+      date.getSeconds(),
+    ).getTime() - timestamp
+  );
+}
+
+export function parseLocalDateTimeInput(value: string): LocalDateTimeResolution {
+  const normalized = value.trim();
+  const parts = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/.exec(normalized);
+  if (!parts) return { kind: 'invalid' };
+  const [day, month, year, hour, minute] = parts.slice(1).map(Number);
+  const wall = utcClock(year, month - 1, day, hour, minute);
+  if (
+    year === 0 ||
+    wall.getUTCFullYear() !== year ||
+    wall.getUTCMonth() + 1 !== month ||
+    wall.getUTCDate() !== day ||
+    wall.getUTCHours() !== hour ||
+    wall.getUTCMinutes() !== minute
+  )
+    return { kind: 'invalid' };
+
+  // Read the offsets on both sides of a possible transition. Validate each
+  // candidate by projecting it back to the same local date and minute.
+  const wallTime = wall.getTime();
+  const radius = 36 * 3_600_000;
+  const offsets = new Set([wallTime - radius, wallTime, wallTime + radius].map(offsetAt));
+  const occurrences = Array.from(offsets, (offset) => new Date(wallTime - offset))
+    .filter((instant) => formatLocalDateTimeInput(instant.toISOString()) === normalized)
+    .sort((a, b) => a.getTime() - b.getTime());
+  return occurrences.length ? { kind: 'valid', occurrences } : { kind: 'nonexistent' };
+}
+
+export function formatUtcOffset(date: Date): string {
+  const minutes = -date.getTimezoneOffset();
+  const absolute = Math.abs(minutes);
+  const hours = String(Math.floor(absolute / 60)).padStart(2, '0');
+  const rest = String(absolute % 60).padStart(2, '0');
+  return `UTC${minutes < 0 ? '−' : '+'}${hours}:${rest}`;
 }
 
 export function number(value: number | null | undefined, unit = ''): string {

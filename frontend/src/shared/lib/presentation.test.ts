@@ -21,6 +21,50 @@ describe('local dates', () => {
     },
   );
 
+  it.each([
+    {
+      zone: 'America/New_York',
+      clock: '01/11/2026 01:30',
+      expected: ['2026-11-01T05:30:00.000Z', '2026-11-01T06:30:00.000Z'],
+      offsets: ['UTC−04:00', 'UTC−05:00'],
+    },
+    {
+      zone: 'America/Belem',
+      clock: '01/11/2026 01:30',
+      expected: ['2026-11-01T04:30:00.000Z'],
+      offsets: ['UTC−03:00'],
+    },
+    {
+      zone: 'Australia/Lord_Howe',
+      clock: '05/04/2026 01:45',
+      expected: ['2026-04-04T14:45:00.000Z', '2026-04-04T15:15:00.000Z'],
+      offsets: ['UTC+11:00', 'UTC+10:30'],
+    },
+  ])(
+    'round-trips each valid local occurrence in $zone',
+    async ({ zone, clock, expected, offsets }) => {
+      vi.stubEnv('TZ', zone);
+      vi.resetModules();
+      const { formatLocalDateTimeInput, formatUtcOffset, parseLocalDateTimeInput } =
+        await import('./presentation');
+      for (const utc of expected) expect(formatLocalDateTimeInput(utc)).toBe(clock);
+      const result = parseLocalDateTimeInput(clock);
+      expect(result.kind).toBe('valid');
+      if (result.kind === 'valid') {
+        expect(result.occurrences.map((date) => date.toISOString())).toEqual(expected);
+        expect(result.occurrences.map(formatUtcOffset)).toEqual(offsets);
+      }
+    },
+  );
+
+  it('distinguishes skipped DST minutes from invalid calendar dates', async () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    vi.resetModules();
+    const { parseLocalDateTimeInput } = await import('./presentation');
+    expect(parseLocalDateTimeInput('08/03/2026 02:30')).toEqual({ kind: 'nonexistent' });
+    expect(parseLocalDateTimeInput('31/02/2026 02:30')).toEqual({ kind: 'invalid' });
+  });
+
   it('formats epoch zero and represents invalid or missing timestamps', () => {
     expect(dateTime(0)).toMatch(/\d\d\/\d\d\/\d{4}/);
     expect(dateTime(null)).toBe('—');

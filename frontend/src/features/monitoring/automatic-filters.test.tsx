@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderPage } from '../../test/render';
-import { formatLocalDateTimeInput, parseLocalDateTimeInput } from '../../shared/lib/presentation';
+import { formatLocalDateTimeInput } from '../../shared/lib/presentation';
 import { CheckHistoryFilters } from './CheckHistoryFilters';
 import { PeriodFilter } from './PeriodFilter';
 
@@ -41,7 +41,7 @@ describe('automatic filters', () => {
     expect(start).toHaveValue(formatLocalDateTimeInput(window.start));
     await user.clear(start);
     await user.type(start, '31/02/2026 10:00');
-    expect(await screen.findByRole('alert')).toHaveTextContent('período positivo');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Use datas válidas');
     expect(onChange).not.toHaveBeenCalled();
     await user.clear(start);
     await user.type(start, formatLocalDateTimeInput('2026-10-04T12:00:00Z'));
@@ -52,7 +52,7 @@ describe('automatic filters', () => {
     await user.type(start, validStart);
     await waitFor(() =>
       expect(onChange).toHaveBeenCalledExactlyOnceWith({
-        start: parseLocalDateTimeInput(validStart)?.toISOString(),
+        start: '2026-10-02T12:00:00.000Z',
         end: window.end,
       }),
     );
